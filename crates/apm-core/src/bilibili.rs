@@ -554,43 +554,6 @@ impl BiliClient {
         );
         let url = format!("https://api.bilibili.com/x/player/wbi/playurl?{query}");
 
-        #[derive(Deserialize)]
-        struct RawAudio {
-            id: u32,
-            #[serde(alias = "baseUrl")]
-            base_url: String,
-            #[serde(default, alias = "backupUrl")]
-            backup_url: Option<Vec<String>>,
-            #[serde(default)]
-            bandwidth: u64,
-            #[serde(default, alias = "mimeType")]
-            mime_type: String,
-            #[serde(default)]
-            codecs: String,
-        }
-        #[derive(Deserialize)]
-        struct FlacBlock {
-            audio: Option<RawAudio>,
-        }
-        #[derive(Deserialize)]
-        struct DolbyBlock {
-            #[serde(default)]
-            audio: Option<Vec<RawAudio>>,
-        }
-        #[derive(Deserialize)]
-        struct DashBlock {
-            #[serde(default)]
-            audio: Option<Vec<RawAudio>>,
-            #[serde(default)]
-            flac: Option<FlacBlock>,
-            #[serde(default)]
-            dolby: Option<DolbyBlock>,
-        }
-        #[derive(Deserialize)]
-        struct PlayUrlData {
-            dash: Option<DashBlock>,
-        }
-
         let data: PlayUrlData = self.get_json(&url).await?;
         let dash = data
             .dash
@@ -609,6 +572,13 @@ impl BiliClient {
             .or_else(|| dash.dolby.and_then(|d| d.audio).and_then(|v| v.into_iter().next()))
             .ok_or_else(|| ApmError::NoAudioStream(format!("{bvid}:{cid} 无可用音频轨道")))?;
 
+        let stream_url = picked.primary_url();
+        if stream_url.is_empty() {
+            return Err(ApmError::NoAudioStream(format!(
+                "{bvid}:{cid} 音频地址为空"
+            )));
+        }
+
         let (quality_label, file_ext) = match picked.id {
             30251 => ("Hi-Res FLAC", "flac"),
             30250 => ("杜比全景声", "m4a"),
@@ -619,10 +589,10 @@ impl BiliClient {
         };
 
         Ok(AudioStream {
-            url: picked.base_url,
-            backup_urls: picked.backup_url.unwrap_or_default(),
+            url: stream_url,
+            backup_urls: picked.fallback_urls(),
             bandwidth: picked.bandwidth,
-            mime_type: picked.mime_type,
+            mime_type: picked.resolved_mime_type(),
             codecs: picked.codecs,
             quality_id: picked.id,
             quality_label: quality_label.to_owned(),
@@ -638,6 +608,85 @@ pub struct NavInfo {
     pub uname: String,
     pub face: String,
     pub mixin_key: String,
+}
+
+/// Raw DASH audio entry from Bilibili `playurl`.
+/// Bilibili returns BOTH snake_case (`base_url`) and camelCase (`baseUrl`) keys
+/// in the same JSON object, so using `serde(alias = ...)` fails with `duplicate field`.
+#[derive(Deserialize)]
+struct RawAudio {
+    id: u32,
+    #[serde(default)]
+    base_url: Option<String>,
+    #[serde(default, rename = "baseUrl")]
+    base_url_camel: Option<String>,
+    #[serde(default)]
+    backup_url: Option<Vec<String>>,
+    #[serde(default, rename = "backupUrl")]
+    backup_url_camel: Option<Vec<String>>,
+    #[serde(default)]
+    bandwidth: u64,
+    #[serde(default)]
+    mime_type: Option<String>,
+    #[serde(default, rename = "mimeType")]
+    mime_type_camel: Option<String>,
+    #[serde(default)]
+    codecs: String,
+}
+
+impl RawAudio {
+    fn primary_url(&self) -> String {
+        self.base_url
+            .as_deref()
+            .filter(|s| !s.is_empty())
+            .or_else(|| self.base_url_camel.as_deref().filter(|s| !s.is_empty()))
+            .unwrap_or_default()
+            .to_owned()
+    }
+
+    fn fallback_urls(&self) -> Vec<String> {
+        self.backup_url
+            .as_ref()
+            .filter(|v| !v.is_empty())
+            .or_else(|| self.backup_url_camel.as_ref().filter(|v| !v.is_empty()))
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    fn resolved_mime_type(&self) -> String {
+        self.mime_type
+            .as_deref()
+            .filter(|s| !s.is_empty())
+            .or_else(|| self.mime_type_camel.as_deref().filter(|s| !s.is_empty()))
+            .unwrap_or_default()
+            .to_owned()
+    }
+}
+
+#[derive(Deserialize)]
+struct FlacBlock {
+    audio: Option<RawAudio>,
+}
+
+#[derive(Deserialize)]
+struct DolbyBlock {
+    #[serde(default)]
+    audio: Option<Vec<RawAudio>>,
+}
+
+#[derive(Deserialize)]
+struct DashBlock {
+    #[serde(default)]
+    audio: Option<Vec<RawAudio>>,
+    #[serde(default)]
+    flac: Option<FlacBlock>,
+    #[serde(default)]
+    dolby: Option<DolbyBlock>,
+}
+
+#[derive(Deserialize)]
+struct PlayUrlData {
+    dash: Option<DashBlock>,
 }
 
 #[derive(Deserialize)]
@@ -725,5 +774,35 @@ mod tests {
             normalize_cover_url("//i0.hdslb.com/bfs/archive/abc.jpg"),
             "https://i0.hdslb.com/bfs/archive/abc.jpg"
         );
+    }
+
+    #[test]
+    fn deserializes_playurl_audio_with_both_snake_and_camel_case_fields() {
+        let json = r#"{
+            "dash": {
+                "audio": [
+                    {
+                        "id": 30280,
+                        "baseUrl": "https://cdn.example.com/audio-camel.m4s",
+                        "base_url": "https://cdn.example.com/audio-snake.m4s",
+                        "backupUrl": ["https://bak1.example.com/camel.m4s"],
+                        "backup_url": ["https://bak1.example.com/snake.m4s"],
+                        "bandwidth": 192000,
+                        "mimeType": "audio/mp4",
+                        "mime_type": "audio/mp4",
+                        "codecs": "mp4a.40.2"
+                    }
+                ]
+            }
+        }"#;
+        let parsed: PlayUrlData = serde_json::from_str(json).unwrap();
+        let audio = parsed.dash.unwrap().audio.unwrap().pop().unwrap();
+        assert_eq!(audio.id, 30280);
+        assert_eq!(audio.primary_url(), "https://cdn.example.com/audio-snake.m4s");
+        assert_eq!(
+            audio.fallback_urls(),
+            vec!["https://bak1.example.com/snake.m4s"]
+        );
+        assert_eq!(audio.resolved_mime_type(), "audio/mp4");
     }
 }
