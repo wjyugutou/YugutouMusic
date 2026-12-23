@@ -2,6 +2,7 @@ pub mod bilibili;
 pub mod cache;
 pub mod error;
 pub mod models;
+pub mod qr;
 pub mod queue;
 pub mod title_clean;
 pub mod wbi;
@@ -13,6 +14,7 @@ pub use models::{
     AudioStream, BiliSession, DeviceLayout, FavFolder, FolderSource, PersistedState, PlayMode,
     QrCodeSession, QrPollStatus, Track,
 };
+pub use qr::{QrMatrix, encode_qr};
 pub use queue::PlayQueue;
 pub use title_clean::clean_song_title;
 

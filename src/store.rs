@@ -434,7 +434,7 @@ impl AppStore {
             store.qr_session.set(Some(qr));
             store
                 .qr_status
-                .set("请复制上方链接在手机 B站打开确认，或扫码登录（每 3 秒自动轮询）".into());
+                .set("请使用手机 B站 App 扫码登录，或复制链接打开确认（每 3 秒自动轮询）".into());
 
             for _ in 0..60 {
                 let _ = background(async {

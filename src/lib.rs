@@ -1,7 +1,7 @@
-/// APM Rust：使用NSH（Native Shell）构建的跨平台Bilibili收藏夹音乐播放器。
-/// 
-/// 针对Windows台式机、安卓手机和比亚迪Seal 06 EV（12.8英寸DiLink 100）车载主机
-/// 来自一个纯粹的Rust代码库。
+//! APM Rust：使用NSH（Native Shell）构建的跨平台Bilibili收藏夹音乐播放器。
+//!
+//! 针对Windows台式机、安卓手机和比亚迪Seal 06 EV（12.8英寸DiLink 100）车载主机
+//! 来自一个纯粹的Rust代码库。
 
 pub mod store;
 pub mod ui;

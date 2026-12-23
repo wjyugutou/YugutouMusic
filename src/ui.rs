@@ -1,4 +1,4 @@
-use apm_core::{DeviceLayout, FavFolder, Track, format_duration};
+use apm_core::{DeviceLayout, FavFolder, Track, encode_qr, format_duration};
 use nsh_base::theme;
 use nsh_core::element::input;
 use nsh_core::prelude::*;
@@ -1194,32 +1194,62 @@ fn render_account_panel(store: AppStore) -> impl IntoElement {
                             )),
                     )
                     .child(when(
-                        move || s_qr_show.qr_session.get().is_some(),
+                        move || {
+                            s_qr_show.qr_session.get().is_some()
+                                || !s_qr_show.qr_status.get().is_empty()
+                        },
                         move || {
                             let s_c = s_qr_copy.clone();
                             let s_st = s_qr_stat.clone();
+                            let s_qr_img = s_qr_copy.clone();
                             view()
-                                .flex_col()
+                                .flex_row()
+                                .flex_wrap()
+                                .items_center()
                                 .p_3()
-                                .gap_2()
+                                .gap_4()
                                 .rounded_lg()
                                 .bg(move || theme().muted)
-                                .child(
-                                    text(move || s_st.qr_status.get())
-                                        .text_size(px(13.0))
-                                        .font_weight(FontWeight::MEDIUM),
-                                )
-                                .child(pill_button(
-                                    move || "复制登录链接到剪贴板".into(),
-                                    true,
-                                    move || {
-                                        if let Some(qr) = s_c.qr_session.get_untracked() {
-                                            let _ = set_clipboard_text(qr.url);
-                                            s_c.status_message
-                                                .set("已复制 B站登录链接，请用手机 B站打开确认".into());
-                                        }
+                                .child(when(
+                                    move || s_qr_img.qr_session.get().is_some(),
+                                    {
+                                        let s_qr_reactive = s_qr_copy.clone();
+                                        move || render_qr_code(s_qr_reactive.clone(), 200.0)
                                     },
                                 ))
+                                .child(
+                                    view()
+                                        .flex_1()
+                                        .flex_col()
+                                        .items_start()
+                                        .gap_2()
+                                        .child(
+                                            text(move || s_st.qr_status.get())
+                                                .text_size(px(13.0))
+                                                .font_weight(FontWeight::MEDIUM),
+                                        )
+                                        .child(when(
+                                            move || s_c.qr_session.get().is_some(),
+                                            move || {
+                                                let s_btn = s_c.clone();
+                                                pill_button(
+                                                    move || "复制登录链接到剪贴板".into(),
+                                                    true,
+                                                    move || {
+                                                        if let Some(qr) =
+                                                            s_btn.qr_session.get_untracked()
+                                                        {
+                                                            let _ = set_clipboard_text(qr.url);
+                                                            s_btn.status_message.set(
+                                                                "已复制 B站登录链接，请用手机 B站打开确认"
+                                                                    .into(),
+                                                            );
+                                                        }
+                                                    },
+                                                )
+                                            },
+                                        )),
+                                )
                         },
                     ))
                     .child(
@@ -1326,6 +1356,54 @@ fn render_account_panel(store: AppStore) -> impl IntoElement {
                     ),
             ),
     )
+}
+
+fn render_qr_code(store: AppStore, size_pt: f32) -> impl IntoElement {
+    view()
+        .p_2()
+        .rounded_lg()
+        .bg(white())
+        .items_center()
+        .justify_center()
+        .child(
+            canvas(move || {
+                let mut painter = Painter::new()
+                    .fill_style(white())
+                    .fill_rect(0.0, 0.0, size_pt, size_pt);
+
+                if let Some(qr_session) = store.qr_session.get()
+                    && let Ok(qr) = encode_qr(&qr_session.url)
+                {
+                    const QUIET_MODULES: f32 = 2.0;
+                    let total = qr.width as f32 + QUIET_MODULES * 2.0;
+                    let cell = size_pt / total;
+                    painter = painter.fill_style(black());
+
+                    for y in 0..qr.width {
+                        let y0 = (y as f32 + QUIET_MODULES) * cell;
+                        let y1 = ((y + 1) as f32 + QUIET_MODULES) * cell;
+                        let h = y1 - y0 + 0.15;
+                        let mut x = 0;
+                        while x < qr.width {
+                            if !qr.is_dark(x, y) {
+                                x += 1;
+                                continue;
+                            }
+                            let start = x;
+                            while x < qr.width && qr.is_dark(x, y) {
+                                x += 1;
+                            }
+                            let x0 = (start as f32 + QUIET_MODULES) * cell;
+                            let x1 = (x as f32 + QUIET_MODULES) * cell;
+                            painter = painter.fill_rect(x0, y0, x1 - x0, h);
+                        }
+                    }
+                }
+                painter
+            })
+            .w(px(size_pt))
+            .h(px(size_pt)),
+        )
 }
 
 fn pill_button(
