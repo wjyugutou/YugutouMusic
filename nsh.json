@@ -1,0 +1,23 @@
+{
+  "name": "APM Music",
+  "id": "com.apm.music",
+  "version": "0.1.0",
+  "build": 1,
+  "rust": ".",
+  "root": "App",
+  "capabilities": {
+    "audio": true,
+    "mediaSession": true,
+    "clipboard": true,
+    "network": {
+      "hosts": ["*"]
+    },
+    "fs": {
+      "read": ["${dataDir}", "${cacheDir}"],
+      "write": ["${dataDir}", "${cacheDir}"]
+    },
+    "openUrl": {
+      "schemes": ["https", "http"]
+    }
+  }
+}

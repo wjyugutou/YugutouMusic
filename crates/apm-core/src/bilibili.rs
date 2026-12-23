@@ -1,0 +1,729 @@
+use std::sync::Arc;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use reqwest::header::{COOKIE, HeaderMap, HeaderValue, ORIGIN, REFERER, USER_AGENT};
+use serde::Deserialize;
+use tokio::sync::RwLock;
+use url::Url;
+
+use crate::error::{ApmError, Result};
+use crate::models::{
+    AudioStream, BiliSession, FavFolder, FolderSource, QrCodeSession, QrPollStatus, Track,
+};
+use crate::title_clean::clean_song_title;
+use crate::wbi;
+
+pub const BILI_USER_AGENT: &str =
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+pub const BILI_REFERER: &str = "https://www.bilibili.com/";
+pub const BILI_ORIGIN: &str = "https://www.bilibili.com";
+
+#[derive(Debug, Clone)]
+struct CachedWbiKey {
+    mixin_key: String,
+    fetched_at: Instant,
+}
+
+/// Async Bilibili Web API client with session cookies, WBI signing,
+/// favorites/multi-P resolution, and DASH audio stream extraction.
+#[derive(Clone)]
+pub struct BiliClient {
+    http: reqwest::Client,
+    session: Arc<RwLock<Option<BiliSession>>>,
+    wbi_key: Arc<RwLock<Option<CachedWbiKey>>>,
+}
+
+impl Default for BiliClient {
+    fn default() -> Self {
+        Self::new(None)
+    }
+}
+
+impl BiliClient {
+    pub fn new(session: Option<BiliSession>) -> Self {
+        let mut headers = HeaderMap::new();
+        headers.insert(USER_AGENT, HeaderValue::from_static(BILI_USER_AGENT));
+        headers.insert(REFERER, HeaderValue::from_static(BILI_REFERER));
+        headers.insert(ORIGIN, HeaderValue::from_static(BILI_ORIGIN));
+
+        let http = reqwest::Client::builder()
+            .default_headers(headers)
+            .timeout(Duration::from_secs(20))
+            .build()
+            .expect("failed to build reqwest client");
+
+        Self {
+            http,
+            session: Arc::new(RwLock::new(session)),
+            wbi_key: Arc::new(RwLock::new(None)),
+        }
+    }
+
+    pub fn http_client(&self) -> &reqwest::Client {
+        &self.http
+    }
+
+    pub async fn set_session(&self, session: Option<BiliSession>) {
+        *self.session.write().await = session;
+        *self.wbi_key.write().await = None;
+    }
+
+    pub async fn session(&self) -> Option<BiliSession> {
+        self.session.read().await.clone()
+    }
+
+    async fn cookie_header(&self) -> Option<String> {
+        self.session
+            .read()
+            .await
+            .as_ref()
+            .map(BiliSession::to_cookie_header)
+            .filter(|s| !s.is_empty())
+    }
+
+    async fn get_json<T: for<'de> Deserialize<'de>>(&self, url: &str) -> Result<T> {
+        let mut req = self.http.get(url);
+        if let Some(cookie) = self.cookie_header().await {
+            req = req.header(COOKIE, cookie);
+        }
+        let resp = req.send().await?.error_for_status()?;
+        let body = resp.text().await?;
+        let env: BiliEnvelope<T> = serde_json::from_str(&body)?;
+        if env.code != 0 {
+            return Err(ApmError::BiliApi {
+                code: env.code,
+                message: env.message,
+            });
+        }
+        env.data
+            .ok_or_else(|| ApmError::Other("B站接口未返回 data 字段".into()))
+    }
+
+    /// Generates a new Bilibili Web QR login session.
+    pub async fn qr_generate(&self) -> Result<QrCodeSession> {
+        #[derive(Deserialize)]
+        struct QrGenData {
+            url: String,
+            qrcode_key: String,
+        }
+        let data: QrGenData = self
+            .get_json("https://passport.bilibili.com/x/passport-login/web/qrcode/generate")
+            .await?;
+        Ok(QrCodeSession {
+            url: data.url,
+            qrcode_key: data.qrcode_key,
+        })
+    }
+
+    /// Polls QR login status and extracts credentials upon confirmation.
+    pub async fn qr_poll(&self, qrcode_key: &str) -> Result<QrPollStatus> {
+        #[derive(Deserialize)]
+        struct PollData {
+            code: i64,
+            #[serde(default)]
+            url: String,
+        }
+        let url = format!(
+            "https://passport.bilibili.com/x/passport-login/web/qrcode/poll?qrcode_key={qrcode_key}"
+        );
+        let resp = self.http.get(&url).send().await?.error_for_status()?;
+
+        // Collect Set-Cookie headers before consuming body.
+        let mut cookie_session = BiliSession::default();
+        for hv in resp.headers().get_all(reqwest::header::SET_COOKIE) {
+            if let Ok(raw) = hv.to_str()
+                && let Some(first) = raw.split(';').next()
+                && let Some((k, v)) = first.trim().split_once('=')
+            {
+                match k.trim() {
+                    "SESSDATA" => cookie_session.sessdata = v.trim().to_owned(),
+                    "bili_jct" => cookie_session.bili_jct = v.trim().to_owned(),
+                    "DedeUserID" => {
+                        let s = v.trim().to_owned();
+                        if let Ok(mid) = s.parse::<u64>() {
+                            cookie_session.mid = mid;
+                        }
+                        cookie_session.dede_user_id = s;
+                    }
+                    "buvid3" => cookie_session.buvid3 = v.trim().to_owned(),
+                    _ => {}
+                }
+            }
+        }
+
+        let body = resp.text().await?;
+        let env: BiliEnvelope<PollData> = serde_json::from_str(&body)?;
+        if env.code != 0 {
+            return Err(ApmError::BiliApi {
+                code: env.code,
+                message: env.message,
+            });
+        }
+        let data = env
+            .data
+            .ok_or_else(|| ApmError::Other("扫码轮询未返回数据".into()))?;
+
+        match data.code {
+            0 => {
+                let mut session = if cookie_session.is_logged_in() {
+                    cookie_session
+                } else {
+                    BiliSession::from_redirect_url(&data.url).unwrap_or_default()
+                };
+                if !session.is_logged_in() {
+                    return Err(ApmError::Other("扫码成功但未能提取 SESSDATA".into()));
+                }
+                self.set_session(Some(session.clone())).await;
+                if let Ok(nav) = self.fetch_nav().await {
+                    session.mid = nav.mid;
+                    session.username = nav.uname;
+                    session.face = nav.face;
+                    self.set_session(Some(session.clone())).await;
+                }
+                Ok(QrPollStatus::Confirmed(session))
+            }
+            86038 => Ok(QrPollStatus::Expired),
+            86090 => Ok(QrPollStatus::Scanned),
+            _ => Ok(QrPollStatus::Pending),
+        }
+    }
+
+    /// Fetches `/x/web-interface/nav`, caches WBI keys, and returns account profile info.
+    pub async fn fetch_nav(&self) -> Result<NavInfo> {
+        #[derive(Deserialize)]
+        struct WbiImg {
+            img_url: String,
+            sub_url: String,
+        }
+        #[derive(Deserialize)]
+        struct NavData {
+            #[serde(default, rename = "isLogin")]
+            is_login: bool,
+            #[serde(default)]
+            mid: u64,
+            #[serde(default)]
+            uname: String,
+            #[serde(default)]
+            face: String,
+            wbi_img: WbiImg,
+        }
+
+        // `/nav` returns code=-101 when logged out, yet STILL provides `data.wbi_img`!
+        let mut req = self.http.get("https://api.bilibili.com/x/web-interface/nav");
+        if let Some(cookie) = self.cookie_header().await {
+            req = req.header(COOKIE, cookie);
+        }
+        let body = req.send().await?.error_for_status()?.text().await?;
+        let env: BiliEnvelope<NavData> = serde_json::from_str(&body)?;
+        let data = env.data.ok_or_else(|| ApmError::BiliApi {
+            code: env.code,
+            message: env.message,
+        })?;
+
+        let img_key = wbi::extract_key_from_url(&data.wbi_img.img_url);
+        let sub_key = wbi::extract_key_from_url(&data.wbi_img.sub_url);
+        let mixin = wbi::mixin_key(&img_key, &sub_key);
+
+        *self.wbi_key.write().await = Some(CachedWbiKey {
+            mixin_key: mixin.clone(),
+            fetched_at: Instant::now(),
+        });
+
+        Ok(NavInfo {
+            is_login: data.is_login,
+            mid: data.mid,
+            uname: data.uname,
+            face: data.face,
+            mixin_key: mixin,
+        })
+    }
+
+    /// Returns a fresh WBI `mixin_key`, re-fetching if absent or older than 2 hours.
+    pub async fn ensure_wbi_key(&self) -> Result<String> {
+        if let Some(cached) = self.wbi_key.read().await.as_ref()
+            && cached.fetched_at.elapsed() < Duration::from_secs(7200)
+        {
+            return Ok(cached.mixin_key.clone());
+        }
+        Ok(self.fetch_nav().await?.mixin_key)
+    }
+
+    /// Fetches all favorite folders created by user `mid`.
+    pub async fn fetch_created_folders(&self, mid: u64) -> Result<Vec<FavFolder>> {
+        #[derive(Deserialize)]
+        struct RawFolder {
+            id: u64,
+            title: String,
+            #[serde(default)]
+            media_count: u32,
+            #[serde(default)]
+            mid: u64,
+        }
+        #[derive(Deserialize)]
+        struct ListData {
+            #[serde(default)]
+            list: Option<Vec<RawFolder>>,
+        }
+        let url = format!(
+            "https://api.bilibili.com/x/v3/fav/folder/created/list-all?up_mid={mid}"
+        );
+        let data: ListData = self.get_json(&url).await?;
+        Ok(data
+            .list
+            .unwrap_or_default()
+            .into_iter()
+            .map(|f| FavFolder {
+                id: f.id,
+                title: f.title,
+                media_count: f.media_count,
+                cover: String::new(),
+                mid: f.mid,
+                source: FolderSource::Created,
+            })
+            .collect())
+    }
+
+    /// Fetches favorite folders subscribed/collected by user `mid`.
+    pub async fn fetch_collected_folders(&self, mid: u64) -> Result<Vec<FavFolder>> {
+        #[derive(Deserialize)]
+        struct RawFolder {
+            id: u64,
+            title: String,
+            #[serde(default)]
+            media_count: u32,
+            #[serde(default)]
+            cover: String,
+            #[serde(default)]
+            mid: u64,
+        }
+        #[derive(Deserialize)]
+        struct ListData {
+            #[serde(default)]
+            list: Option<Vec<RawFolder>>,
+        }
+        let url = format!(
+            "https://api.bilibili.com/x/v3/fav/folder/collected/list?up_mid={mid}&pn=1&ps=40&platform=web"
+        );
+        let data: ListData = self.get_json(&url).await?;
+        Ok(data
+            .list
+            .unwrap_or_default()
+            .into_iter()
+            .map(|f| FavFolder {
+                id: f.id,
+                title: f.title,
+                media_count: f.media_count,
+                cover: normalize_cover_url(&f.cover),
+                mid: f.mid,
+                source: FolderSource::Collected,
+            })
+            .collect())
+    }
+
+    /// Fetches folder metadata and paginated tracks from a Bilibili favorite folder (`media_id`).
+    /// Works for any public folder even without login, and for private folders when logged in.
+    pub async fn fetch_folder_tracks(
+        &self,
+        media_id: u64,
+        max_pages: u32,
+    ) -> Result<(FavFolder, Vec<Track>)> {
+        #[derive(Deserialize)]
+        struct Upper {
+            #[serde(default)]
+            name: String,
+        }
+        #[derive(Deserialize)]
+        struct FolderInfo {
+            id: u64,
+            title: String,
+            #[serde(default)]
+            media_count: u32,
+            #[serde(default)]
+            cover: String,
+            #[serde(default)]
+            mid: u64,
+        }
+        #[derive(Deserialize)]
+        struct MediaItem {
+            id: u64,
+            #[serde(default)]
+            bvid: String,
+            #[serde(default)]
+            title: String,
+            #[serde(default)]
+            cover: String,
+            #[serde(default)]
+            duration: u64,
+            #[serde(default)]
+            page: u32,
+            #[serde(default)]
+            attr: i32,
+            #[serde(default)]
+            upper: Option<Upper>,
+            #[serde(default)]
+            ugc: Option<UgcInfo>,
+        }
+        #[derive(Deserialize)]
+        struct UgcInfo {
+            #[serde(default)]
+            first_cid: u64,
+        }
+        #[derive(Deserialize)]
+        struct ResourceData {
+            info: Option<FolderInfo>,
+            #[serde(default)]
+            medias: Option<Vec<MediaItem>>,
+            #[serde(default)]
+            has_more: bool,
+        }
+
+        let mut folder: Option<FavFolder> = None;
+        let mut tracks = Vec::new();
+        let page_limit = max_pages.clamp(1, 50);
+
+        for pn in 1..=page_limit {
+            let url = format!(
+                "https://api.bilibili.com/x/v3/fav/resource/list?media_id={media_id}&pn={pn}&ps=20&platform=web"
+            );
+            let data: ResourceData = self.get_json(&url).await?;
+
+            if folder.is_none()
+                && let Some(info) = data.info
+            {
+                folder = Some(FavFolder {
+                    id: info.id,
+                    title: info.title,
+                    media_count: info.media_count,
+                    cover: normalize_cover_url(&info.cover),
+                    mid: info.mid,
+                    source: FolderSource::Imported,
+                });
+            }
+
+            if let Some(medias) = data.medias {
+                for item in medias {
+                    // Skip deleted / invalidated entries (`attr == 9` or placeholder title).
+                    if item.bvid.is_empty() || item.attr == 9 || item.title == "已失效视频" {
+                        continue;
+                    }
+                    let cid = item.ugc.map(|u| u.first_cid).unwrap_or(0);
+                    let artist = item
+                        .upper
+                        .map(|u| u.name)
+                        .filter(|s| !s.is_empty())
+                        .unwrap_or_else(|| "未知UP主".into());
+                    let title = clean_song_title(&item.title);
+                    tracks.push(Track {
+                        id: Track::make_id(&item.bvid, cid),
+                        bvid: item.bvid,
+                        aid: item.id,
+                        cid,
+                        part_index: 1,
+                        part_title: String::new(),
+                        raw_title: item.title,
+                        title,
+                        artist,
+                        duration_secs: item.duration,
+                        cover: normalize_cover_url(&item.cover),
+                        folder_id: media_id,
+                        page_count: item.page.max(1),
+                    });
+                }
+            }
+
+            if !data.has_more {
+                break;
+            }
+        }
+
+        let folder = folder.unwrap_or(FavFolder {
+            id: media_id,
+            title: format!("收藏夹 {media_id}"),
+            media_count: tracks.len() as u32,
+            cover: String::new(),
+            mid: 0,
+            source: FolderSource::Imported,
+        });
+
+        Ok((folder, tracks))
+    }
+
+    /// Expands a multi-part (multi-P) video into individual playable tracks.
+    pub async fn fetch_video_pages(&self, bvid: &str, folder_id: u64) -> Result<Vec<Track>> {
+        #[derive(Deserialize)]
+        struct Owner {
+            #[serde(default)]
+            name: String,
+        }
+        #[derive(Deserialize)]
+        struct Page {
+            cid: u64,
+            page: u32,
+            #[serde(default)]
+            part: String,
+            #[serde(default)]
+            duration: u64,
+        }
+        #[derive(Deserialize)]
+        struct ViewData {
+            bvid: String,
+            aid: u64,
+            #[serde(default)]
+            title: String,
+            #[serde(default)]
+            pic: String,
+            #[serde(default)]
+            owner: Option<Owner>,
+            #[serde(default)]
+            pages: Vec<Page>,
+        }
+
+        let url = format!("https://api.bilibili.com/x/web-interface/view?bvid={bvid}");
+        let data: ViewData = self.get_json(&url).await?;
+        let artist = data
+            .owner
+            .map(|o| o.name)
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "未知UP主".into());
+        let cover = normalize_cover_url(&data.pic);
+        let total = data.pages.len().max(1) as u32;
+
+        Ok(data
+            .pages
+            .into_iter()
+            .map(|p| {
+                let raw_title = if total > 1 && !p.part.is_empty() {
+                    format!("{} - P{} {}", data.title, p.page, p.part)
+                } else {
+                    data.title.clone()
+                };
+                let display_source = if total > 1 && !p.part.is_empty() {
+                    p.part.as_str()
+                } else {
+                    data.title.as_str()
+                };
+                let cleaned = clean_song_title(display_source);
+                Track {
+                    id: Track::make_id(&data.bvid, p.cid),
+                    bvid: data.bvid.clone(),
+                    aid: data.aid,
+                    cid: p.cid,
+                    part_index: p.page,
+                    part_title: p.part,
+                    title: cleaned,
+                    raw_title,
+                    artist: artist.clone(),
+                    duration_secs: p.duration,
+                    cover: cover.clone(),
+                    folder_id,
+                    page_count: total,
+                }
+            })
+            .collect())
+    }
+
+    /// Resolves the highest-quality DASH audio stream for `(bvid, cid)` via WBI `playurl`.
+    /// If `cid == 0`, automatically resolves the first part's `cid` via `/x/web-interface/view`.
+    pub async fn fetch_audio_stream(&self, bvid: &str, mut cid: u64) -> Result<AudioStream> {
+        if cid == 0 {
+            let pages = self.fetch_video_pages(bvid, 0).await?;
+            cid = pages
+                .first()
+                .map(|p| p.cid)
+                .filter(|&c| c > 0)
+                .ok_or_else(|| ApmError::NoAudioStream(format!("无法获取 {bvid} 的 cid")))?;
+        }
+
+        let mixin = self.ensure_wbi_key().await?;
+        let wts = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
+
+        let query = wbi::sign_query(
+            &[
+                ("bvid", bvid.to_owned()),
+                ("cid", cid.to_string()),
+                ("qn", "80".into()),
+                ("fnval", "4048".into()),
+                ("fnver", "0".into()),
+                ("fourk", "1".into()),
+            ],
+            &mixin,
+            wts,
+        );
+        let url = format!("https://api.bilibili.com/x/player/wbi/playurl?{query}");
+
+        #[derive(Deserialize)]
+        struct RawAudio {
+            id: u32,
+            #[serde(alias = "baseUrl")]
+            base_url: String,
+            #[serde(default, alias = "backupUrl")]
+            backup_url: Option<Vec<String>>,
+            #[serde(default)]
+            bandwidth: u64,
+            #[serde(default, alias = "mimeType")]
+            mime_type: String,
+            #[serde(default)]
+            codecs: String,
+        }
+        #[derive(Deserialize)]
+        struct FlacBlock {
+            audio: Option<RawAudio>,
+        }
+        #[derive(Deserialize)]
+        struct DolbyBlock {
+            #[serde(default)]
+            audio: Option<Vec<RawAudio>>,
+        }
+        #[derive(Deserialize)]
+        struct DashBlock {
+            #[serde(default)]
+            audio: Option<Vec<RawAudio>>,
+            #[serde(default)]
+            flac: Option<FlacBlock>,
+            #[serde(default)]
+            dolby: Option<DolbyBlock>,
+        }
+        #[derive(Deserialize)]
+        struct PlayUrlData {
+            dash: Option<DashBlock>,
+        }
+
+        let data: PlayUrlData = self.get_json(&url).await?;
+        let dash = data
+            .dash
+            .ok_or_else(|| ApmError::NoAudioStream(format!("{bvid}:{cid} 未返回 DASH 音频")))?;
+
+        // Prefer Hi-Res FLAC -> highest bitrate standard DASH audio (30280 / 30232 / 30216) -> Dolby.
+        let picked = dash
+            .flac
+            .and_then(|f| f.audio)
+            .or_else(|| {
+                dash.audio
+                    .unwrap_or_default()
+                    .into_iter()
+                    .max_by_key(|a| (a.id, a.bandwidth))
+            })
+            .or_else(|| dash.dolby.and_then(|d| d.audio).and_then(|v| v.into_iter().next()))
+            .ok_or_else(|| ApmError::NoAudioStream(format!("{bvid}:{cid} 无可用音频轨道")))?;
+
+        let (quality_label, file_ext) = match picked.id {
+            30251 => ("Hi-Res FLAC", "flac"),
+            30250 => ("杜比全景声", "m4a"),
+            30280 => ("192K", "m4a"),
+            30232 => ("132K", "m4a"),
+            30216 => ("64K", "m4a"),
+            _ => ("标准音质", "m4a"),
+        };
+
+        Ok(AudioStream {
+            url: picked.base_url,
+            backup_urls: picked.backup_url.unwrap_or_default(),
+            bandwidth: picked.bandwidth,
+            mime_type: picked.mime_type,
+            codecs: picked.codecs,
+            quality_id: picked.id,
+            quality_label: quality_label.to_owned(),
+            file_ext: file_ext.to_owned(),
+        })
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct NavInfo {
+    pub is_login: bool,
+    pub mid: u64,
+    pub uname: String,
+    pub face: String,
+    pub mixin_key: String,
+}
+
+#[derive(Deserialize)]
+struct BiliEnvelope<T> {
+    code: i64,
+    #[serde(default)]
+    message: String,
+    data: Option<T>,
+}
+
+fn normalize_cover_url(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if let Some(rest) = trimmed.strip_prefix("http://") {
+        format!("https://{rest}")
+    } else if trimmed.starts_with("//") {
+        format!("https:{trimmed}")
+    } else {
+        trimmed.to_owned()
+    }
+}
+
+/// Parses a Bilibili favorite folder `media_id` from raw digits, `ml<id>`,
+/// or a Bilibili space/medialist URL.
+pub fn parse_fav_media_id(input: &str) -> Result<u64> {
+    let trimmed = input.trim();
+    if trimmed.is_empty() {
+        return Err(ApmError::InvalidFolderId("输入为空".into()));
+    }
+    if let Ok(id) = trimmed.parse::<u64>() {
+        return Ok(id);
+    }
+    if let Some(rest) = trimmed.strip_prefix("ml").or_else(|| trimmed.strip_prefix("ML"))
+        && let Ok(id) = rest.parse::<u64>()
+    {
+        return Ok(id);
+    }
+    if let Ok(url) = Url::parse(trimmed) {
+        for (k, v) in url.query_pairs() {
+            if matches!(k.as_ref(), "fid" | "media_id")
+                && let Ok(id) = v.parse::<u64>()
+            {
+                return Ok(id);
+            }
+        }
+        if let Some(segments) = url.path_segments() {
+            for seg in segments {
+                if let Some(rest) = seg.strip_prefix("ml")
+                    && let Ok(id) = rest.parse::<u64>()
+                {
+                    return Ok(id);
+                }
+            }
+        }
+    }
+    Err(ApmError::InvalidFolderId(trimmed.to_owned()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_various_fav_folder_inputs() {
+        assert_eq!(parse_fav_media_id("12345678").unwrap(), 12345678);
+        assert_eq!(parse_fav_media_id("ml987654").unwrap(), 987654);
+        assert_eq!(
+            parse_fav_media_id("https://space.bilibili.com/42/favlist?fid=55667788&ftype=create")
+                .unwrap(),
+            55667788
+        );
+        assert_eq!(
+            parse_fav_media_id("https://www.bilibili.com/medialist/detail/ml11223344").unwrap(),
+            11223344
+        );
+        assert!(parse_fav_media_id("not-a-folder").is_err());
+    }
+
+    #[test]
+    fn normalizes_http_and_protocol_relative_covers() {
+        assert_eq!(
+            normalize_cover_url("http://i0.hdslb.com/bfs/archive/abc.jpg"),
+            "https://i0.hdslb.com/bfs/archive/abc.jpg"
+        );
+        assert_eq!(
+            normalize_cover_url("//i0.hdslb.com/bfs/archive/abc.jpg"),
+            "https://i0.hdslb.com/bfs/archive/abc.jpg"
+        );
+    }
+}
