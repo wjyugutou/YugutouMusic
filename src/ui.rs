@@ -112,7 +112,6 @@ fn render_top_bar(
     let s_mode_label = store.clone();
     let s_acct = store.clone();
     let s_acct_label = store.clone();
-    let s_demo = store.clone();
     let s_status = store.clone();
 
     view()
@@ -174,11 +173,6 @@ fn render_top_bar(
                 .flex_row()
                 .items_center()
                 .gap_2()
-                .child(pill_button(
-                    move || "示例歌单".into(),
-                    false,
-                    move || s_demo.load_demo_playlist(),
-                ))
                 .child(pill_button(
                     move || format!("视图:{}", s_mode_label.layout_mode.get().label()),
                     false,
@@ -609,9 +603,14 @@ fn render_car_folder_strip(store: AppStore) -> impl IntoElement {
             move |folder_sig, _| {
                 let s_sel = s_each.clone();
                 let s_click = s_each.clone();
+                let s_del = s_each.clone();
                 view()
-                    .px_4()
-                    .py_3()
+                    .flex_row()
+                    .items_center()
+                    .gap_2()
+                    .pl_4()
+                    .pr_2()
+                    .py_2()
                     .rounded_xl()
                     .border_1()
                     .border_color(car_border())
@@ -622,16 +621,34 @@ fn render_car_folder_strip(store: AppStore) -> impl IntoElement {
                             car_card_active()
                         }
                     })
-                    .active(|s| s.opacity(0.7))
-                    .on_press(move || s_click.select_folder(folder_sig.get_untracked().id))
                     .child(
-                        text(move || {
-                            let f = folder_sig.get();
-                            format!("{} ({})", f.title, f.media_count)
-                        })
-                        .text_size(px(16.0))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(car_fg()),
+                        view()
+                            .py_1()
+                            .active(|s| s.opacity(0.7))
+                            .on_press(move || s_click.select_folder(folder_sig.get_untracked().id))
+                            .child(
+                                text(move || {
+                                    let f = folder_sig.get();
+                                    format!("{} ({})", f.title, f.media_count)
+                                })
+                                .text_size(px(16.0))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(car_fg()),
+                            ),
+                    )
+                    .child(
+                        view()
+                            .px_2()
+                            .py_1()
+                            .rounded_md()
+                            .active(|s| s.opacity(0.6))
+                            .on_press(move || s_del.remove_folder(folder_sig.get_untracked().id))
+                            .child(
+                                text("×")
+                                    .text_size(px(16.0))
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(car_fg()),
+                            ),
                     )
             },
         ))
@@ -691,7 +708,7 @@ fn render_now_playing_card(store: AppStore, car_mode: bool) -> impl IntoElement 
                         match s_artist.current_track() {
                             Some(t) if !q.is_empty() => format!("{}  ·  {}", t.artist, q),
                             Some(t) => t.artist,
-                            None => "点击右侧歌单或「示例歌单」立即体验".into(),
+                            None => "点击右侧歌单开始播放".into(),
                         }
                     })
                     .text_size(px(if car_mode { 18.0 } else { 15.0 }))
@@ -884,7 +901,7 @@ fn render_folder_list(store: AppStore, car_mode: bool) -> impl IntoElement {
         .child(
             when(move || s_empty.folders.get().is_empty(), move || {
                 view().p_3().child(
-                    text("暂无收藏夹：可登录 B站自动同步，或上方粘贴公开收藏夹 ID，或点顶部「示例歌单」。")
+                    text("暂无收藏夹：可登录 B站自动同步我创建的收藏夹，或在上方粘贴公开收藏夹 ID。")
                         .text_size(px(13.0))
                         .text_color(move || theme().muted_foreground),
                 )
@@ -898,12 +915,13 @@ fn render_folder_list(store: AppStore, car_mode: bool) -> impl IntoElement {
                     move |folder_sig, _| {
                         let s_sel = s_r.clone();
                         let s_click = s_r.clone();
+                        let s_del = s_r.clone();
                         view()
                             .flex_row()
                             .items_center()
-                            .justify_between()
-                            .px_3()
-                            .py(px(if car_mode { 16.0 } else { 10.0 }))
+                            .gap_1()
+                            .pl_3()
+                            .pr_2()
                             .rounded_lg()
                             .bg(move || {
                                 if s_sel.selected_folder_id.get() == Some(folder_sig.get().id) {
@@ -912,17 +930,44 @@ fn render_folder_list(store: AppStore, car_mode: bool) -> impl IntoElement {
                                     theme().card
                                 }
                             })
-                            .active(|s| s.opacity(0.7))
-                            .on_press(move || s_click.select_folder(folder_sig.get_untracked().id))
                             .child(
-                                text(move || folder_sig.get().title)
-                                    .text_size(px(if car_mode { 17.0 } else { 14.0 }))
-                                    .font_weight(FontWeight::MEDIUM),
+                                view()
+                                    .flex_1()
+                                    .flex_row()
+                                    .items_center()
+                                    .justify_between()
+                                    .gap_2()
+                                    .py(px(if car_mode { 16.0 } else { 10.0 }))
+                                    .active(|s| s.opacity(0.7))
+                                    .on_press(move || {
+                                        s_click.select_folder(folder_sig.get_untracked().id)
+                                    })
+                                    .child(
+                                        text(move || folder_sig.get().title)
+                                            .flex_1()
+                                            .text_size(px(if car_mode { 17.0 } else { 14.0 }))
+                                            .font_weight(FontWeight::MEDIUM),
+                                    )
+                                    .child(
+                                        text(move || format!("{}", folder_sig.get().media_count))
+                                            .text_size(px(12.0))
+                                            .text_color(move || theme().muted_foreground),
+                                    ),
                             )
                             .child(
-                                text(move || format!("{}", folder_sig.get().media_count))
-                                    .text_size(px(12.0))
-                                    .text_color(move || theme().muted_foreground),
+                                view()
+                                    .px_2()
+                                    .py_1()
+                                    .rounded_md()
+                                    .active(|s| s.opacity(0.5))
+                                    .on_press(move || {
+                                        s_del.remove_folder(folder_sig.get_untracked().id)
+                                    })
+                                    .child(
+                                        text("×")
+                                            .text_size(px(if car_mode { 18.0 } else { 15.0 }))
+                                            .text_color(move || theme().muted_foreground),
+                                    ),
                             )
                     },
                 ))
@@ -1003,7 +1048,7 @@ fn render_track_list(store: AppStore, car_mode: bool) -> impl IntoElement {
         .child(
             when(move || s_empty.filtered_tracks().is_empty(), move || {
                 view().p_4().child(
-                    text("当前列表为空 · 请选择收藏夹或点击顶部「示例歌单」")
+                    text("当前列表为空 · 请先在左侧选择或导入收藏夹")
                         .text_size(px(if car_mode { 18.0 } else { 14.0 }))
                         .text_color(move || {
                             if car_mode {
@@ -1138,6 +1183,9 @@ fn render_account_panel(store: AppStore) -> impl IntoElement {
     let s_cache_lbl = store.clone();
     let s_cache_clr = store.clone();
     let s_export = store.clone();
+    let s_upd_chk = store.clone();
+    let s_upd_lbl = store.clone();
+    let s_upd_web = store.clone();
     let s_m_auto = store.clone();
     let s_m_desk = store.clone();
     let s_m_mob = store.clone();
@@ -1352,6 +1400,51 @@ fn render_account_panel(store: AppStore) -> impl IntoElement {
                                 move || "复制多端同步配置".into(),
                                 false,
                                 move || s_export.copy_sync_config(),
+                            )),
+                    ),
+            )
+            .child(
+                // App updates card (nsh/updater)
+                view()
+                    .flex_col()
+                    .p_4()
+                    .gap_3()
+                    .rounded_xl()
+                    .border_1()
+                    .border_color(move || theme().border)
+                    .bg(move || theme().card)
+                    .child(
+                        text("应用更新（nsh/updater）")
+                            .text_size(px(16.0))
+                            .font_weight(FontWeight::BOLD),
+                    )
+                    .child(
+                        text(format!(
+                            "当前版本：v{} · 更新源：GitHub (wjyugutou/apm-rust)",
+                            env!("CARGO_PKG_VERSION")
+                        ))
+                        .text_size(px(14.0)),
+                    )
+                    .child(
+                        view()
+                            .flex_row()
+                            .flex_wrap()
+                            .gap_2()
+                            .child(pill_button(
+                                move || {
+                                    if s_upd_lbl.checking_update.get() {
+                                        "检查中...".into()
+                                    } else {
+                                        "检查更新".into()
+                                    }
+                                },
+                                true,
+                                move || s_upd_chk.check_for_updates(),
+                            ))
+                            .child(pill_button(
+                                move || "打开发布页".into(),
+                                false,
+                                move || s_upd_web.open_releases_page(),
                             )),
                     ),
             ),

@@ -5,6 +5,9 @@
   "build": 1,
   "rust": ".",
   "root": "App",
+  "updater": {
+    "github": "wjyugutou/apm-rust"
+  },
   "capabilities": {
     "windows": true,
     "audio": true,

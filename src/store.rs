@@ -10,9 +10,11 @@ use apm_core::{
 };
 use nsh_core::audio::{AudioEvent, PlayerSettings};
 use nsh_core::prelude::*;
+use nsh_core::runtime::{UpdatePromptOptions, prompt_for_update};
 use nsh_core::storage::Storage;
 
 const STORAGE_KEY: &str = "apm_rust_state_v1";
+pub const RELEASES_URL: &str = "https://github.com/wjyugutou/apm-rust/releases";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MobileTab {
@@ -62,6 +64,7 @@ pub struct AppStore {
     pub clean_titles: Signal<bool>,
     pub auto_cache: Signal<bool>,
     pub loading_folder: Signal<bool>,
+    pub checking_update: Signal<bool>,
     pub status_message: Signal<String>,
     pub cache_stats: Signal<CacheStats>,
 
@@ -114,6 +117,7 @@ impl AppStore {
             clean_titles: signal(persisted.clean_titles),
             auto_cache: signal(persisted.auto_cache),
             loading_folder: signal(false),
+            checking_update: signal(false),
             status_message: signal("就绪 · 可扫码登录、粘贴 Cookie 或直接输入公开收藏夹 ID".into()),
             cache_stats: signal(cache_stats_val),
             client,
@@ -127,12 +131,11 @@ impl AppStore {
 
         store.install_media_session_handlers();
 
-        // Automatically sync folders if a Bilibili session was restored.
-        if let Some(sess) = persisted.session
-            && sess.is_logged_in()
-        {
-            store.refresh_account_and_folders();
-        }
+        // Quietly check for packaged app updates on startup via `nsh/updater`.
+        let lang = locale().as_str().to_owned();
+        spawn(prompt_for_update(
+            UpdatePromptOptions::default().quiet(true).locale(lang),
+        ));
 
         store
     }
@@ -155,16 +158,11 @@ impl AppStore {
     }
 
     pub fn persist(&self) {
-        let imported_folders: Vec<FavFolder> = self
-            .folders
-            .get_untracked()
-            .into_iter()
-            .filter(|f| f.source == FolderSource::Imported)
-            .collect();
+        let folders = self.folders.get_untracked();
 
         let state = PersistedState {
             session: self.session.get_untracked(),
-            imported_folders,
+            imported_folders: folders,
             play_mode: self.play_mode.get_untracked(),
             layout_mode: self.layout_mode.get_untracked(),
             volume: self.volume.get_untracked(),
@@ -260,93 +258,29 @@ impl AppStore {
         }
     }
 
-    /// Loads a built-in demo favorites playlist so all 3-device layouts, queue controls,
-    /// search, and mode switching can be verified offline without Bilibili credentials.
-    pub fn load_demo_playlist(&self) {
-        let demo_folder = FavFolder {
-            id: 20250606,
-            title: "示例音乐收藏夹 (离线演示)".into(),
-            media_count: 4,
-            cover: String::new(),
-            mid: 0,
-            source: FolderSource::Imported,
+    /// Removes a favorite folder from the local folder list and persists the change.
+    pub fn remove_folder(&self, media_id: u64) {
+        let removed_title = self
+            .folders
+            .get_untracked()
+            .into_iter()
+            .find(|f| f.id == media_id)
+            .map(|f| f.title);
+        let Some(title) = removed_title else {
+            return;
         };
-        let demo_tracks = vec![
-            Track {
-                id: "BV1demo0001:101".into(),
-                bvid: "BV1demo0001".into(),
-                aid: 10001,
-                cid: 101,
-                part_index: 1,
-                part_title: String::new(),
-                raw_title: "【Hi-Res】YOASOBI - 《夜に駆ける》Official MV".into(),
-                title: "夜に駆ける".into(),
-                artist: "YOASOBI".into(),
-                duration_secs: 261,
-                cover: String::new(),
-                folder_id: demo_folder.id,
-                page_count: 1,
-            },
-            Track {
-                id: "BV1demo0002:102".into(),
-                bvid: "BV1demo0002".into(),
-                aid: 10002,
-                cid: 102,
-                part_index: 1,
-                part_title: String::new(),
-                raw_title: "【翻唱】打上花火 (Cover) [4K]".into(),
-                title: "打上花火".into(),
-                artist: "星尘音乐社".into(),
-                duration_secs: 290,
-                cover: String::new(),
-                folder_id: demo_folder.id,
-                page_count: 3,
-            },
-            Track {
-                id: "BV1demo0003:103".into(),
-                bvid: "BV1demo0003".into(),
-                aid: 10003,
-                cid: 103,
-                part_index: 1,
-                part_title: String::new(),
-                raw_title: "周杰伦 - 晴天（无损音质）".into(),
-                title: "周杰伦 - 晴天".into(),
-                artist: "华语经典精选".into(),
-                duration_secs: 269,
-                cover: String::new(),
-                folder_id: demo_folder.id,
-                page_count: 1,
-            },
-            Track {
-                id: "BV1demo0004:104".into(),
-                bvid: "BV1demo0004".into(),
-                aid: 10004,
-                cid: 104,
-                part_index: 1,
-                part_title: String::new(),
-                raw_title: "【车机夜间兜风】City Pop 城市轻音乐合集".into(),
-                title: "City Pop 城市轻音乐合集".into(),
-                artist: "海豹夜间电台".into(),
-                duration_secs: 342,
-                cover: String::new(),
-                folder_id: demo_folder.id,
-                page_count: 1,
-            },
-        ];
 
-        self.upsert_folder(demo_folder.clone());
-        self.selected_folder_id.set(Some(demo_folder.id));
-        self.tracks.set(demo_tracks.clone());
-        self.queue
-            .borrow_mut()
-            .replace_tracks(demo_tracks.clone(), Some(&demo_tracks[0].id));
-        self.current_track_id.set(Some(demo_tracks[0].id.clone()));
-        self.duration_secs.set(demo_tracks[0].duration_secs);
-        self.position_secs.set(0);
-        self.quality_label.set("演示模式".into());
-        self.mobile_tab.set(MobileTab::Tracks);
+        self.folders.update(|list| list.retain(|f| f.id != media_id));
+
+        if self.selected_folder_id.get_untracked() == Some(media_id) {
+            self.selected_folder_id.set(None);
+            self.tracks.set(Vec::new());
+            self.queue.borrow_mut().replace_tracks(Vec::new(), None);
+        }
+
         self.status_message
-            .set("已加载示例收藏夹（4 首），可测试三端界面与切歌队列".into());
+            .set(format!("已从列表移除收藏夹「{title}」"));
+        self.persist();
     }
 
     fn upsert_folder(&self, folder: FavFolder) {
@@ -496,7 +430,7 @@ impl AppStore {
         self.persist();
     }
 
-    /// Refreshes user's created and collected Bilibili favorite folders.
+    /// Refreshes favorite folders created by the logged-in Bilibili user.
     pub fn refresh_account_and_folders(&self) {
         let Some(sess) = self.session.get_untracked() else {
             self.status_message.set("请先登录 B站，或直接输入公开收藏夹 ID".into());
@@ -505,7 +439,7 @@ impl AppStore {
 
         let store = self.clone();
         self.loading_folder.set(true);
-        self.status_message.set("正在同步 B站收藏夹列表...".into());
+        self.status_message.set("正在同步我创建的收藏夹列表...".into());
 
         spawn(async move {
             let client = store.client.clone();
@@ -518,10 +452,7 @@ impl AppStore {
                 if mid == 0 {
                     return Err(apm_core::ApmError::LoginRequired);
                 }
-                let mut created = client.fetch_created_folders(mid).await.unwrap_or_default();
-                let collected = client.fetch_collected_folders(mid).await.unwrap_or_default();
-                created.extend(collected);
-                Ok(created)
+                client.fetch_created_folders(mid).await
             })
             .await;
 
@@ -548,7 +479,8 @@ impl AppStore {
                         .or_else(|| merged.first().map(|f| f.id));
 
                     store.folders.set(merged);
-                    store.status_message.set(format!("已同步 {count} 个 B站收藏夹"));
+                    store.status_message.set(format!("已同步 {count} 个我创建的收藏夹"));
+                    store.persist();
                     if let Some(fid) = first_id {
                         store.select_folder(fid);
                     }
@@ -795,17 +727,6 @@ impl AppStore {
         set_media_playback_state(MediaSessionPlaybackState::Playing);
         self.persist();
 
-        // Demo tracks have synthetic BV IDs and are used for offline UI/queue testing.
-        if track.bvid.starts_with("BV1demo") {
-            self.is_buffering.set(false);
-            self.is_playing.set(true);
-            self.quality_label.set("演示模式".into());
-            self.status_message.set(format!(
-                "演示播放：{display_name}（导入真实 B站收藏夹即可联网播放）"
-            ));
-            return;
-        }
-
         let store = self.clone();
         let task = spawn(async move {
             let client = store.client.clone();
@@ -918,6 +839,28 @@ impl AppStore {
         });
 
         *self.playback_task.borrow_mut() = Some(task);
+    }
+
+    pub fn check_for_updates(&self) {
+        if self.checking_update.get_untracked() {
+            return;
+        }
+        self.checking_update.set(true);
+        self.status_message.set("正在通过 nsh/updater 检查更新...".into());
+        let lang = locale().as_str().to_owned();
+        let store = self.clone();
+        spawn(async move {
+            prompt_for_update(UpdatePromptOptions::default().locale(lang)).await;
+            store.checking_update.set(false);
+            store
+                .status_message
+                .set("更新检查已完成（开发运行无打包配置时不会弹窗）".into());
+        });
+    }
+
+    pub fn open_releases_page(&self) {
+        let _ = open_url(RELEASES_URL);
+        self.status_message.set("已打开 GitHub Releases 发布页".into());
     }
 
     pub fn clear_cache(&self) {
