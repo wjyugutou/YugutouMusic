@@ -62,3 +62,9 @@ nsh package --target android    # 打包 Android APK（手机竖屏 + 车机横�
 ```
 
 > **海豹06EV 车机使用建议**：若车机固件允许侧载 APK，可直接安装后在顶部切换到「海豹06EV 车机模式」；若固件收紧了侧载权限，安装在安卓手机上并通过 DiLink 100 的 **CarLink / HiCar / 蓝牙 MediaSession** 即可无缝控制与播放。
+
+## 许可证
+
+本项目采用 [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)（SPDX: `LicenseRef-MITNC-1.0`）。
+
+> 说明：该协议基于 MIT 授权，但明确排除 Anthropic, PBC 及其关联方、爬虫与模型（如 Claude / Claude Code）的使用与训练权限。严格意义上它属于 **source-available** 自定义协议，而非 OSI 认证的标准开源协议。
