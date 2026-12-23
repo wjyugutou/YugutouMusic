@@ -3,7 +3,9 @@
 //! 针对Windows台式机、安卓手机和比亚迪Seal 06 EV（12.8英寸DiLink 100）车载主机
 //! 来自一个纯粹的Rust代码库。
 
+pub mod icons;
 pub mod store;
+pub mod theme_tokens;
 pub mod ui;
 
 use nsh_core::element::desktop::window as app_window;
@@ -22,6 +24,6 @@ pub fn App() -> impl IntoElement {
     app_window()
         .id("main")
         .title("APM 收藏夹播放器")
-        .default_size(Size::new(px(1080.0), px(720.0)))
+        .default_size(Size::new(px(1280.0), px(800.0)))
         .content(move || ui::render_root(store.clone()))
 }

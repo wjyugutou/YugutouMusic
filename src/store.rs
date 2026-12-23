@@ -54,6 +54,12 @@ pub struct AppStore {
     pub layout_mode: Signal<DeviceLayout>,
     pub mobile_tab: Signal<MobileTab>,
     pub show_account_panel: Signal<bool>,
+    pub show_lyrics_drawer: Signal<bool>,
+    pub show_driving_lyrics: Signal<bool>,
+    pub show_mobile_sheet: Signal<bool>,
+    pub show_mobile_lyrics: Signal<bool>,
+    pub scrub_preview_secs: Signal<Option<u64>>,
+    pub pre_mute_volume: Signal<f32>,
 
     pub is_playing: Signal<bool>,
     pub is_buffering: Signal<bool>,
@@ -108,6 +114,12 @@ impl AppStore {
             layout_mode: signal(persisted.layout_mode),
             mobile_tab: signal(MobileTab::Favorites),
             show_account_panel: signal(false),
+            show_lyrics_drawer: signal(true),
+            show_driving_lyrics: signal(false),
+            show_mobile_sheet: signal(false),
+            show_mobile_lyrics: signal(false),
+            scrub_preview_secs: signal(None),
+            pre_mute_volume: signal(persisted.volume.clamp(0.05, 1.0)),
             is_playing: signal(false),
             is_buffering: signal(false),
             position_secs: signal(0),
@@ -237,8 +249,17 @@ impl AppStore {
         self.persist();
     }
 
-    pub fn adjust_volume(&self, delta: f32) {
-        let next = (self.volume.get_untracked() + delta).clamp(0.0, 1.0);
+    pub fn effective_position_secs(&self) -> u64 {
+        self.scrub_preview_secs
+            .get()
+            .unwrap_or_else(|| self.position_secs.get())
+    }
+
+    pub fn set_volume(&self, volume: f32) {
+        let next = volume.clamp(0.0, 1.0);
+        if next > 0.001 {
+            self.pre_mute_volume.set(next);
+        }
         self.volume.set(next);
         if let Some(player) = self.active_player.borrow().as_ref() {
             let mut settings = player.settings();
@@ -248,14 +269,40 @@ impl AppStore {
         self.persist();
     }
 
-    pub fn seek_relative(&self, delta_secs: i64) {
-        let cur = self.position_secs.get_untracked() as i64;
-        let dur = self.duration_secs.get_untracked() as i64;
-        let target = (cur + delta_secs).clamp(0, dur.max(0)) as u64;
+    pub fn toggle_mute(&self) {
+        let cur = self.volume.get_untracked();
+        if cur > 0.001 {
+            self.pre_mute_volume.set(cur);
+            self.set_volume(0.0);
+        } else {
+            let restore = self.pre_mute_volume.get_untracked().clamp(0.1, 1.0);
+            self.set_volume(restore);
+        }
+    }
+
+    pub fn adjust_volume(&self, delta: f32) {
+        self.set_volume(self.volume.get_untracked() + delta);
+    }
+
+    pub fn seek_to(&self, target_secs: u64) {
+        let dur = self.duration_secs.get_untracked();
+        let target = if dur > 0 {
+            target_secs.min(dur)
+        } else {
+            target_secs
+        };
+        self.scrub_preview_secs.set(None);
         self.position_secs.set(target);
         if let Some(player) = self.active_player.borrow().as_ref() {
             player.seek(Duration::from_secs(target));
         }
+    }
+
+    pub fn seek_relative(&self, delta_secs: i64) {
+        let cur = self.position_secs.get_untracked() as i64;
+        let dur = self.duration_secs.get_untracked() as i64;
+        let target = (cur + delta_secs).clamp(0, dur.max(0)) as u64;
+        self.seek_to(target);
     }
 
     /// Removes a favorite folder from the local folder list and persists the change.
