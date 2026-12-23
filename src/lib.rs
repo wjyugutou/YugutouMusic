@@ -1,7 +1,7 @@
-//! APM Rust: cross-platform Bilibili favorites music player built with NSH (Native Shell).
-//!
-//! Targets Windows desktop, Android phone, and BYD Seal 06 EV (12.8" DiLink 100) car head unit
-//! from one pure Rust codebase.
+/// APM Rust：使用NSH（Native Shell）构建的跨平台Bilibili收藏夹音乐播放器。
+/// 
+/// 针对Windows台式机、安卓手机和比亚迪Seal 06 EV（12.8英寸DiLink 100）车载主机
+/// 来自一个纯粹的Rust代码库。
 
 pub mod store;
 pub mod ui;
@@ -21,5 +21,7 @@ pub fn App() -> impl IntoElement {
     let store = store::AppStore::init();
     app_window()
         .id("main")
+        .title("APM 收藏夹播放器")
+        .default_size(Size::new(px(1080.0), px(720.0)))
         .content(move || ui::render_root(store.clone()))
 }

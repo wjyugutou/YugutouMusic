@@ -1,4 +1,4 @@
-/// APM-style smart song title cleaner for Bilibili music videos & VTuber singing cuts.
+/// APM风格的智能歌曲标题清理器，适用于Bilibili音乐视频和VTuber歌唱剪辑.
 ///
 /// Examples:
 /// - `【Hi-Res】YOASOBI - 《夜に駆ける》Official MV` -> `夜に駆ける`

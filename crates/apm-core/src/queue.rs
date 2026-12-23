@@ -1,6 +1,6 @@
 use crate::models::{PlayMode, Track};
 
-/// Cross-platform playback queue supporting sequential, loop-all, loop-one, and shuffle modes.
+/// 支持顺序、循环全部、循环一和洗牌模式的跨平台播放队列.
 #[derive(Debug, Clone, Default)]
 pub struct PlayQueue {
     tracks: Vec<Track>,

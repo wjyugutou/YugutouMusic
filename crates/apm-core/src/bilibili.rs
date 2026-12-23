@@ -24,8 +24,8 @@ struct CachedWbiKey {
     fetched_at: Instant,
 }
 
-/// Async Bilibili Web API client with session cookies, WBI signing,
-/// favorites/multi-P resolution, and DASH audio stream extraction.
+/// 异步Bilibili Web API客户端，带有会话Cookie、WBI签名、，
+/// 例如音频流提取、收藏夹/P分辨率和DASH音频流提取。
 #[derive(Clone)]
 pub struct BiliClient {
     http: reqwest::Client,

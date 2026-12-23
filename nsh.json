@@ -6,6 +6,7 @@
   "rust": ".",
   "root": "App",
   "capabilities": {
+    "windows": true,
     "audio": true,
     "mediaSession": true,
     "clipboard": true,

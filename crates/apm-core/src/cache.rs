@@ -15,10 +15,10 @@ pub struct CacheStats {
     pub total_bytes: u64,
 }
 
-/// Manages cached Bilibili audio files on disk so platform `AudioPlayer`s
-/// (Windows Media Foundation, Android MediaPlayer, Linux GStreamer) can play
-/// locally with zero Referer/anti-hotlink failures and seamless offline playback
-/// in tunnels / underground garages.
+/// 管理磁盘上缓存的Bilibili音频文件，因此平台为“AudioPlayer”
+/// （Windows Media Foundation、Android MediaPlayer、Linux GStreamer）可以播放
+/// 本地零Referer/anti-hotlink故障和无缝离线播放
+/// 隧道/地下车库。
 #[derive(Debug, Clone)]
 pub struct AudioCache {
     root: PathBuf,
