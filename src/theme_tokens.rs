@@ -42,9 +42,24 @@ pub fn bg_surface_highest() -> AdaptiveColor {
     rgb(0x30353A).into()
 }
 
+/// Subtle hover elevation over `bg_surface_low` / `bg_surface_container` rows (`#21282D`).
+pub fn bg_surface_hover() -> AdaptiveColor {
+    rgb(0x21282D).into()
+}
+
+/// Hover elevation over `bg_surface_high` buttons & pills (`#333B42`).
+pub fn bg_surface_high_hover() -> AdaptiveColor {
+    rgb(0x333B42).into()
+}
+
 /// Primary Ocean Cyan accent (`#89CEFF`).
 pub fn primary() -> AdaptiveColor {
     rgb(0x89CEFF).into()
+}
+
+/// Brighter Ocean Cyan hover accent (`#A8DCFF`).
+pub fn primary_hover() -> AdaptiveColor {
+    rgb(0xA8DCFF).into()
 }
 
 /// Text/icon color on primary Ocean Cyan (`#00344D`).
@@ -55,6 +70,11 @@ pub fn on_primary() -> AdaptiveColor {
 /// Secondary container for active folder pill, active driving row, lyrics toggle (`#234B64`).
 pub fn secondary_container() -> AdaptiveColor {
     rgb(0x234B64).into()
+}
+
+/// Hover state for `secondary_container` buttons & active rows (`#2E5F7E`).
+pub fn secondary_container_hover() -> AdaptiveColor {
+    rgb(0x2E5F7E).into()
 }
 
 /// Tertiary amber indicator for offline cache & driving safety notice (`#FFB86E`).
@@ -77,6 +97,11 @@ pub fn outline_variant() -> AdaptiveColor {
     rgb(0x3E4850).into()
 }
 
+/// Highlighted border on hover (`#647480`).
+pub fn outline_hover() -> AdaptiveColor {
+    rgb(0x647480).into()
+}
+
 /// Stronger outline (`#88929B`).
 #[allow(dead_code)]
 pub fn outline() -> AdaptiveColor {
@@ -86,6 +111,11 @@ pub fn outline() -> AdaptiveColor {
 /// Error foreground (`#FFB4AB`).
 pub fn error_color() -> AdaptiveColor {
     rgb(0xFFB4AB).into()
+}
+
+/// Subtle translucent rose background for destructive hover actions (e.g. remove folder `×`).
+pub fn error_hover_bg() -> AdaptiveColor {
+    rgba(0xFFB4AB29).into()
 }
 
 /// Translucent scrim for active equalizer overlay over cover art.

@@ -1,0 +1,384 @@
+//! Account login (QR / Cookie), device layout switcher, offline cache, and updater panel.
+
+use apm_core::{DeviceLayout, encode_qr};
+use nsh_core::element::input;
+use nsh_core::prelude::*;
+
+use crate::icons::{Icon, icon};
+use crate::store::AppStore;
+use crate::theme_tokens::{
+    bg_surface, bg_surface_container, bg_surface_high, bg_surface_high_hover, bg_surface_highest,
+    bg_surface_low, error_hsla, on_primary, on_surface, on_surface_variant, outline_variant,
+    primary, primary_hover, tertiary_hsla,
+};
+
+use super::components::{primary_pill_btn, secondary_pill_btn};
+
+pub(super) fn render_account_panel(store: AppStore) -> impl IntoElement {
+    let s_sess = store.clone();
+    let s_qr_start = store.clone();
+    let s_qr_show = store.clone();
+    let s_qr_copy = store.clone();
+    let s_qr_stat = store.clone();
+    let s_ck_val = store.clone();
+    let s_ck_chg = store.clone();
+    let s_ck_btn = store.clone();
+    let s_logout = store.clone();
+    let s_sync_f = store.clone();
+    let s_cache_lbl = store.clone();
+    let s_cache_clr = store.clone();
+    let s_export = store.clone();
+    let s_upd_chk = store.clone();
+    let s_upd_lbl = store.clone();
+    let s_upd_web = store.clone();
+    let s_m_auto = store.clone();
+    let s_m_desk = store.clone();
+    let s_m_mob = store.clone();
+    let s_m_car = store.clone();
+
+    scroll().flex_1().bg(bg_surface()).child(
+        view()
+            .flex_col()
+            .p(px(24.0))
+            .gap(px(18.0))
+            .child(
+                settings_card("B站账号登录")
+                    .child(
+                        text(move || match s_sess.session.get() {
+                            Some(s) if s.is_logged_in() => {
+                                format!("当前登录：{} (UID: {})", s.username, s.mid)
+                            }
+                            _ => "未登录（公开收藏夹无需登录，直接输入 ID 即可播放）".into(),
+                        })
+                        .text_size(px(14.0))
+                        .text_color(on_surface_variant()),
+                    )
+                    .child(
+                        view()
+                            .flex_row()
+                            .flex_wrap()
+                            .gap_2()
+                            .child(primary_pill_btn(
+                                "发起 B站二维码登录",
+                                None,
+                                move || s_qr_start.start_qr_login(),
+                            ))
+                            .child(secondary_pill_btn(
+                                move || "同步我的收藏夹".into(),
+                                move || s_sync_f.refresh_account_and_folders(),
+                            ))
+                            .child(secondary_pill_btn(
+                                move || "退出登录".into(),
+                                move || s_logout.logout(),
+                            )),
+                    )
+                    .child(when(
+                        move || {
+                            s_qr_show.qr_session.get().is_some()
+                                || !s_qr_show.qr_status.get().is_empty()
+                        },
+                        move || {
+                            let s_c = s_qr_copy.clone();
+                            let s_st = s_qr_stat.clone();
+                            let s_qr_img = s_qr_copy.clone();
+                            view()
+                                .flex_row()
+                                .flex_wrap()
+                                .items_center()
+                                .p_4()
+                                .gap_4()
+                                .rounded(px(12.0))
+                                .bg(bg_surface_container())
+                                .border_1()
+                                .border_color(outline_variant())
+                                .child(when(move || s_qr_img.qr_session.get().is_some(), {
+                                    let s_qr_reactive = s_qr_copy.clone();
+                                    move || render_qr_code(s_qr_reactive.clone(), 200.0)
+                                }))
+                                .child(
+                                    view()
+                                        .flex_1()
+                                        .flex_col()
+                                        .items_start()
+                                        .gap_3()
+                                        .child(
+                                            text(move || s_st.qr_status.get())
+                                                .text_size(px(13.0))
+                                                .font_weight(FontWeight::MEDIUM)
+                                                .text_color(on_surface()),
+                                        )
+                                        .child(when(
+                                            move || s_c.qr_session.get().is_some(),
+                                            move || {
+                                                let s_btn = s_c.clone();
+                                                primary_pill_btn(
+                                                    "复制登录链接到剪贴板",
+                                                    None,
+                                                    move || {
+                                                        if let Some(qr) =
+                                                            s_btn.qr_session.get_untracked()
+                                                        {
+                                                            let _ = set_clipboard_text(qr.url);
+                                                            s_btn.status_message.set(
+                                                                "已复制 B站登录链接，请用手机 B站打开确认"
+                                                                    .into(),
+                                                            );
+                                                        }
+                                                    },
+                                                )
+                                            },
+                                        )),
+                                )
+                        },
+                    ))
+                    .child(
+                        view()
+                            .flex_row()
+                            .gap_2()
+                            .child(
+                                input()
+                                    .flex_1()
+                                    .px_3()
+                                    .py(px(9.0))
+                                    .rounded(px(10.0))
+                                    .bg(bg_surface_highest())
+                                    .border_1()
+                                    .border_color(outline_variant())
+                                    .text_color(on_surface())
+                                    .masked(true)
+                                    .value(move || s_ck_val.cookie_input.get())
+                                    .placeholder("或直接粘贴 SESSDATA / Cookie 登录")
+                                    .on_change(move |v: &str| {
+                                        s_ck_chg.cookie_input.set(v.to_owned())
+                                    }),
+                            )
+                            .child(secondary_pill_btn(
+                                move || "Cookie 登录".into(),
+                                move || s_ck_btn.login_with_cookie_input(),
+                            )),
+                    ),
+            )
+            .child(
+                settings_card("三端显示模式（Windows / Android / 海豹06EV 车机）").child(
+                    view()
+                        .flex_row()
+                        .flex_wrap()
+                        .gap_2()
+                        .child(mode_select_btn(s_m_auto, DeviceLayout::Auto, "自动适配"))
+                        .child(mode_select_btn(
+                            s_m_desk,
+                            DeviceLayout::Desktop,
+                            "Windows 桌面模式",
+                        ))
+                        .child(mode_select_btn(
+                            s_m_mob,
+                            DeviceLayout::Mobile,
+                            "Android 手机模式",
+                        ))
+                        .child(mode_select_btn(
+                            s_m_car,
+                            DeviceLayout::Car,
+                            "海豹06EV 车机模式",
+                        )),
+                ),
+            )
+            .child(
+                settings_card("离线缓存与多端同步")
+                    .child(
+                        view()
+                            .flex_row()
+                            .items_center()
+                            .gap_2()
+                            .child(icon(Icon::CloudDone, 18.0, tertiary_hsla()))
+                            .child(
+                                text(move || format!("本地音频缓存：{}", s_cache_lbl.cache_summary()))
+                                    .text_size(px(14.0))
+                                    .tabular_nums()
+                                    .text_color(on_surface()),
+                            ),
+                    )
+                    .child(
+                        view()
+                            .flex_row()
+                            .flex_wrap()
+                            .gap_2()
+                            .child(secondary_pill_btn(
+                                move || "清理本地音频缓存".into(),
+                                move || s_cache_clr.clear_cache(),
+                            ))
+                            .child(secondary_pill_btn(
+                                move || "复制多端同步配置".into(),
+                                move || s_export.copy_sync_config(),
+                            )),
+                    ),
+            )
+            .child(
+                settings_card("应用更新（nsh/updater）")
+                    .child(
+                        text(format!(
+                            "当前版本：v{} · 更新源：GitHub (wjyugutou/apm-rust)",
+                            env!("CARGO_PKG_VERSION")
+                        ))
+                        .text_size(px(14.0))
+                        .tabular_nums()
+                        .text_color(on_surface_variant()),
+                    )
+                    .child(
+                        view()
+                            .flex_row()
+                            .flex_wrap()
+                            .gap_2()
+                            .child(
+                                view()
+                                    .px(px(16.0))
+                                    .py(px(9.0))
+                                    .rounded_full()
+                                    .bg(primary())
+                                    .cursor_pointer()
+                                    .transition()
+                                    .hover(|s| s.bg(primary_hover()))
+                                    .active(|s| s.opacity(0.8))
+                                    .on_press(move || s_upd_chk.check_for_updates())
+                                    .child(
+                                        text(move || {
+                                            if s_upd_lbl.checking_update.get() {
+                                                "检查中..."
+                                            } else {
+                                                "检查更新"
+                                            }
+                                        })
+                                        .text_size(px(13.0))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(on_primary()),
+                                    ),
+                            )
+                            .child(secondary_pill_btn(
+                                move || "打开发布页".into(),
+                                move || s_upd_web.open_releases_page(),
+                            )),
+                    ),
+            ),
+    )
+}
+
+fn settings_card(title: &'static str) -> View {
+    view()
+        .flex_col()
+        .p(px(20.0))
+        .gap_3()
+        .rounded(px(14.0))
+        .border_1()
+        .border_color(outline_variant())
+        .bg(bg_surface_low())
+        .child(
+            text(title)
+                .text_size(px(16.0))
+                .font_weight(FontWeight::BOLD)
+                .text_color(on_surface()),
+        )
+}
+
+fn mode_select_btn(store: AppStore, target: DeviceLayout, label: &'static str) -> impl IntoElement {
+    let s_bg = store.clone();
+    let s_hov_bg = store.clone();
+    let s_hov_brd = store.clone();
+    let s_fg = store.clone();
+    let s_clk = store;
+    view()
+        .px(px(16.0))
+        .py(px(9.0))
+        .rounded_full()
+        .border_1()
+        .border_color(outline_variant())
+        .bg(move || {
+            if s_bg.layout_mode.get() == target {
+                primary()
+            } else {
+                bg_surface_high()
+            }
+        })
+        .cursor_pointer()
+        .transition()
+        .hover(|s| {
+            s.bg(move || {
+                if s_hov_bg.layout_mode.get() == target {
+                    primary_hover()
+                } else {
+                    bg_surface_high_hover()
+                }
+            })
+            .border_color(move || {
+                if s_hov_brd.layout_mode.get() == target {
+                    primary_hover()
+                } else {
+                    primary().opacity(0.6)
+                }
+            })
+        })
+        .active(|s| s.opacity(0.78))
+        .on_press(move || s_clk.set_layout_mode(target))
+        .child(
+            text(label)
+                .text_size(px(13.0))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(move || {
+                    if s_fg.layout_mode.get() == target {
+                        on_primary()
+                    } else {
+                        on_surface()
+                    }
+                }),
+        )
+}
+
+fn render_qr_code(store: AppStore, size_pt: f32) -> impl IntoElement {
+    view()
+        .p_2()
+        .rounded(px(10.0))
+        .bg(white())
+        .items_center()
+        .justify_center()
+        .child(
+            canvas(move || {
+                let mut painter = Painter::new()
+                    .fill_style(white())
+                    .fill_rect(0.0, 0.0, size_pt, size_pt);
+
+                if let Some(qr_session) = store.qr_session.get()
+                    && let Ok(qr) = encode_qr(&qr_session.url)
+                {
+                    const QUIET_MODULES: f32 = 2.0;
+                    let total = qr.width as f32 + QUIET_MODULES * 2.0;
+                    let cell = size_pt / total;
+                    painter = painter.fill_style(black());
+
+                    for y in 0..qr.width {
+                        let y0 = (y as f32 + QUIET_MODULES) * cell;
+                        let y1 = ((y + 1) as f32 + QUIET_MODULES) * cell;
+                        let h = y1 - y0 + 0.15;
+                        let mut x = 0;
+                        while x < qr.width {
+                            if !qr.is_dark(x, y) {
+                                x += 1;
+                                continue;
+                            }
+                            let start = x;
+                            while x < qr.width && qr.is_dark(x, y) {
+                                x += 1;
+                            }
+                            let x0 = (start as f32 + QUIET_MODULES) * cell;
+                            let x1 = (x as f32 + QUIET_MODULES) * cell;
+                            painter = painter.fill_rect(x0, y0, x1 - x0, h);
+                        }
+                    }
+                } else {
+                    painter = painter
+                        .fill_color(error_hsla())
+                        .fill_rect(12.0, 12.0, 16.0, 16.0);
+                }
+                painter
+            })
+            .w(px(size_pt))
+            .h(px(size_pt)),
+        )
+}

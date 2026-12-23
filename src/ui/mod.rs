@@ -1,0 +1,106 @@
+//! APM 收藏夹播放器 — Adaptive cross-platform UI matching Stitch design `9245064771937931982`.
+//!
+//! Two responsive shells across three density tiers:
+//! 1. Widescreen Dual-Column Shell:
+//!    - Windows Desktop (`Density::Desktop`, 48px rows, collapsible lyrics drawer, bottom player bar)
+//!    - BYD Seal 06EV 12.8" DiLink 100 (`Density::Driving`, low-glare, ≥60px controls, zero text inputs)
+//! 2. Narrow Single-Column Shell:
+//!    - Android Mobile (`Density::Touch`, 56px rows, horizontal folder pills, mini-player + full-screen sheet)
+
+mod account;
+mod car;
+mod components;
+mod desktop;
+mod folders;
+mod mobile;
+mod top_bar;
+mod tracks;
+
+use apm_core::{DeviceLayout, PlayMode};
+use nsh_core::prelude::*;
+
+use crate::icons::Icon;
+use crate::store::AppStore;
+use crate::theme_tokens::{bg_surface, on_surface};
+
+use self::account::render_account_panel;
+use self::car::render_car_layout;
+use self::desktop::render_desktop_layout;
+use self::mobile::{render_mobile_fullscreen_sheet, render_mobile_layout};
+use self::top_bar::render_top_bar;
+
+pub(super) fn play_mode_icon(mode: PlayMode) -> Icon {
+    match mode {
+        PlayMode::LoopAll => Icon::Repeat,
+        PlayMode::LoopOne => Icon::RepeatOne,
+        PlayMode::Shuffle => Icon::Shuffle,
+        PlayMode::Sequential => Icon::QueueMusic,
+    }
+}
+
+/// Renders the complete adaptive 3-device application UI.
+pub fn render_root(store: AppStore) -> impl IntoElement {
+    let resolved_layout = {
+        let s = store.clone();
+        move || {
+            let win = window();
+            s.layout_mode
+                .get()
+                .resolve(win.width.into(), win.height.into(), is_desktop())
+        }
+    };
+
+    let s_acct = store.clone();
+    let s_body = store.clone();
+    let s_sheet_vis = store.clone();
+    let s_sheet_body = store.clone();
+    let r_body = resolved_layout.clone();
+    let r_sheet = resolved_layout.clone();
+
+    view()
+        .relative()
+        .flex_1()
+        .flex_col()
+        .bg(bg_surface())
+        .text_color(on_surface())
+        .child(
+            view()
+                .flex_1()
+                .flex_col()
+                .p_safe_area()
+                .child(render_top_bar(store.clone(), resolved_layout))
+                .child(
+                    when(move || s_acct.show_account_panel.get(), {
+                        let s = store.clone();
+                        move || render_account_panel(s.clone())
+                    })
+                    .otherwise(move || {
+                        let s_car = s_body.clone();
+                        let s_desk = s_body.clone();
+                        let s_mob = s_body.clone();
+                        let r_car = r_body.clone();
+                        let r_desk = r_body.clone();
+                        when(move || r_car() == DeviceLayout::Car, move || {
+                            render_car_layout(s_car.clone())
+                        })
+                        .otherwise(move || {
+                            let s_d = s_desk.clone();
+                            let s_m = s_mob.clone();
+                            let r_d = r_desk.clone();
+                            when(move || r_d() == DeviceLayout::Desktop, move || {
+                                render_desktop_layout(s_d.clone())
+                            })
+                            .otherwise(move || render_mobile_layout(s_m.clone()))
+                        })
+                    }),
+                ),
+        )
+        .child(when(
+            move || {
+                !s_sheet_vis.show_account_panel.get()
+                    && s_sheet_vis.show_mobile_sheet.get()
+                    && r_sheet() == DeviceLayout::Mobile
+            },
+            move || render_mobile_fullscreen_sheet(s_sheet_body.clone()),
+        ))
+}
