@@ -56,7 +56,6 @@ pub struct AppStore {
     pub current_track_id: Signal<Option<String>>,
     pub search_query: Signal<String>,
     pub folder_input: Signal<String>,
-    pub cookie_input: Signal<String>,
     pub qr_session: Signal<Option<QrCodeSession>>,
     pub qr_status: Signal<String>,
 
@@ -121,7 +120,6 @@ impl AppStore {
             current_track_id: signal(persisted.last_track_id.clone()),
             search_query: signal(String::new()),
             folder_input: signal(String::new()),
-            cookie_input: signal(String::new()),
             qr_session: signal(None),
             qr_status: signal(String::new()),
             play_mode: signal(persisted.play_mode),
@@ -147,7 +145,7 @@ impl AppStore {
             auto_cache: signal(persisted.auto_cache),
             loading_folder: signal(false),
             checking_update: signal(false),
-            status_message: signal("就绪 · 可扫码登录、粘贴 Cookie 或直接输入公开收藏夹 ID".into()),
+            status_message: signal("就绪 · 可登录 B站同步收藏夹，或直接输入公开收藏夹 ID".into()),
             cache_stats: signal(cache_stats_val),
             client,
             cache,
@@ -467,61 +465,59 @@ impl AppStore {
         });
     }
 
-    /// Logs in by pasting a browser Cookie string or bare `SESSDATA`.
-    pub fn login_with_cookie_input(&self) {
-        let raw = self.cookie_input.get_untracked();
-        let Some(sess) = BiliSession::from_cookie_input(&raw) else {
-            self.status_message
-                .set("Cookie 格式无效：请粘贴包含 SESSDATA 的 Cookie".into());
+    /// Starts Bilibili Web QR code login and polls until scanned/confirmed/expired.
+    pub fn start_qr_login(&self) {
+        self.start_login(false);
+    }
+
+    /// Starts Bilibili login and immediately tries to launch the Bilibili mobile App
+    /// (`bilibili://browser?url=...`, falling back to the HTTPS confirmation URL).
+    pub fn start_app_login(&self) {
+        self.start_login(true);
+    }
+
+    /// Opens the active QR login confirmation URL in the installed Bilibili mobile App.
+    pub fn open_qr_in_bilibili_app(&self) {
+        let Some(qr) = self.qr_session.get_untracked() else {
+            self.start_app_login();
             return;
         };
-
         let store = self.clone();
-        self.status_message.set("正在验证 B站 Cookie...".into());
         spawn(async move {
-            let client = store.client.clone();
-            let res = background(async move {
-                client.set_session(Some(sess.clone())).await;
-                let nav = client.fetch_nav().await?;
-                if !nav.is_login {
-                    return Err(apm_core::ApmError::LoginRequired);
-                }
-                let mut updated = sess;
-                updated.mid = nav.mid;
-                updated.username = nav.uname;
-                updated.face = nav.face;
-                client.set_session(Some(updated.clone())).await;
-                Ok(updated)
-            })
-            .await;
-
-            match res {
-                Ok(Ok(verified)) => {
-                    let uname = verified.username.clone();
-                    store.session.set(Some(verified));
-                    store.cookie_input.set(String::new());
-                    store.show_account_panel.set(false);
-                    store.status_message.set(format!("登录成功：{uname}"));
-                    store.persist();
-                    store.refresh_account_and_folders();
-                }
-                Ok(Err(err)) => {
-                    store.status_message.set(format!("Cookie 验证失败：{err}"));
-                }
-                Err(err) => {
-                    store.status_message.set(format!("任务异常：{err}"));
-                }
-            }
+            Self::launch_bilibili_app_for_qr(&store, &qr).await;
         });
     }
 
-    /// Starts Bilibili Web QR code login and polls until scanned/confirmed/expired.
-    pub fn start_qr_login(&self) {
+    async fn launch_bilibili_app_for_qr(store: &AppStore, qr: &QrCodeSession) {
+        let app_url = qr.bilibili_app_url();
+        if open_url(app_url).await {
+            store
+                .qr_status
+                .set("已尝试拉起 B站 App，请在 B站中点击确认登录（自动等待中）".into());
+            store
+                .status_message
+                .set("已拉起 B站 App，请确认登录后返回播放器".into());
+        } else if open_url(qr.url.clone()).await {
+            store
+                .qr_status
+                .set("未检测到 B站 App，已尝试在浏览器中打开登录确认页".into());
+        } else {
+            store
+                .qr_status
+                .set("未能拉起 B站 App，请使用其他设备扫码或复制登录链接".into());
+        }
+    }
+
+    fn start_login(&self, auto_launch_app: bool) {
         if let Some(prev) = self.qr_poll_task.borrow_mut().take() {
             prev.cancel();
         }
         let store = self.clone();
-        self.qr_status.set("正在向 B站申请登录二维码...".into());
+        self.qr_status.set(if auto_launch_app {
+            "正在向 B站申请登录授权并准备拉起 B站 App...".into()
+        } else {
+            "正在向 B站申请登录二维码...".into()
+        });
 
         let task = spawn(async move {
             let client = store.client.clone();
@@ -539,10 +535,14 @@ impl AppStore {
             };
 
             let key = qr.qrcode_key.clone();
-            store.qr_session.set(Some(qr));
-            store
-                .qr_status
-                .set("请使用手机 B站 App 扫码登录，或复制链接打开确认（每 3 秒自动轮询）".into());
+            store.qr_session.set(Some(qr.clone()));
+            if auto_launch_app {
+                Self::launch_bilibili_app_for_qr(&store, &qr).await;
+            } else {
+                store.qr_status.set(
+                    "请使用手机 B站 App 扫码登录，或复制链接打开确认（每 3 秒自动轮询）".into(),
+                );
+            }
 
             for _ in 0..60 {
                 let _ = background(async {
@@ -558,10 +558,10 @@ impl AppStore {
                     Ok(Ok(QrPollStatus::Scanned)) => {
                         store
                             .qr_status
-                            .set("已扫码，请在手机 B站上点击确认登录".into());
+                            .set("已识别登录请求，请在 B站 App 中点击确认登录".into());
                     }
                     Ok(Ok(QrPollStatus::Expired)) => {
-                        store.qr_status.set("二维码已过期，请重新生成".into());
+                        store.qr_status.set("登录二维码已过期，请重新发起登录".into());
                         break;
                     }
                     Ok(Ok(QrPollStatus::Confirmed(sess))) => {

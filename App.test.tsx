@@ -1,6 +1,6 @@
 import { expect, open, test } from "nsh/test";
 
-test("verifies 3-device layouts and account settings without demo playlist button", async () => {
+test("verifies 3-device layouts and account settings without demo playlist or cookie login", async () => {
   const app = await open(".");
   const initialTexts = app.texts().join("\n");
   expect(initialTexts).toContain("鱼骨头播放器");
@@ -18,10 +18,12 @@ test("verifies 3-device layouts and account settings without demo playlist butto
   await app.press("视图:桌面模式");
   expect(app.texts().join("\n")).toContain("Android 手机");
 
-  // Open Account / Settings panel and return
+  // Open Account / Settings panel in Mobile layout and verify App login & no Cookie login
   await app.press("登录/设置");
   const settingsTexts = app.texts().join("\n");
   expect(settingsTexts).toContain("B站账号登录");
+  expect(settingsTexts).toContain("拉起 B站 App 登录");
+  expect(settingsTexts).not.toContain("Cookie 登录");
   expect(settingsTexts).toContain("离线缓存与多端同步");
   expect(settingsTexts).toContain("应用更新（nsh/updater）");
   await app.press("返回播放器");

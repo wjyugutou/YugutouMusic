@@ -1,28 +1,31 @@
-//! Account login (QR / Cookie), device layout switcher, offline cache, and updater panel.
+//! Account login (QR / Bilibili App deep-link), device layout switcher, offline cache, and updater panel.
 
 use apm_core::{DeviceLayout, encode_qr};
-use nsh_core::element::input;
 use nsh_core::prelude::*;
 
 use crate::icons::{Icon, icon};
 use crate::store::AppStore;
 use crate::theme_tokens::{
-    bg_surface, bg_surface_container, bg_surface_high, bg_surface_high_hover, bg_surface_highest,
-    bg_surface_low, error_hsla, on_primary, on_surface, on_surface_variant, outline_variant,
-    primary, primary_hover, tertiary_hsla,
+    bg_surface, bg_surface_container, bg_surface_high, bg_surface_high_hover, bg_surface_low,
+    error_hsla, on_primary, on_surface, on_surface_variant, outline_variant, primary,
+    primary_hover, tertiary_hsla,
 };
 
 use super::components::{primary_pill_btn, secondary_pill_btn};
 
-pub(super) fn render_account_panel(store: AppStore) -> impl IntoElement {
+pub(super) fn render_account_panel(
+    store: AppStore,
+    resolved: impl Fn() -> DeviceLayout + Clone + 'static,
+) -> impl IntoElement {
+    let r_pad = resolved.clone();
+    let r_login_btn = resolved.clone();
+    let r_qr_layout = resolved;
+
     let s_sess = store.clone();
+    let s_app_start = store.clone();
     let s_qr_start = store.clone();
     let s_qr_show = store.clone();
-    let s_qr_copy = store.clone();
-    let s_qr_stat = store.clone();
-    let s_ck_val = store.clone();
-    let s_ck_chg = store.clone();
-    let s_ck_btn = store.clone();
+    let s_qr_body = store.clone();
     let s_logout = store.clone();
     let s_sync_f = store.clone();
     let s_cache_lbl = store.clone();
@@ -39,8 +42,14 @@ pub(super) fn render_account_panel(store: AppStore) -> impl IntoElement {
     scroll().flex_1().bg(bg_surface()).child(
         view()
             .flex_col()
-            .p(px(24.0))
-            .gap(px(18.0))
+            .p(move || {
+                px(if r_pad() == DeviceLayout::Mobile {
+                    14.0
+                } else {
+                    24.0
+                })
+            })
+            .gap(px(16.0))
             .child(
                 settings_card("B站账号登录")
                     .child(
@@ -58,11 +67,26 @@ pub(super) fn render_account_panel(store: AppStore) -> impl IntoElement {
                             .flex_row()
                             .flex_wrap()
                             .gap_2()
-                            .child(primary_pill_btn(
-                                "发起 B站二维码登录",
-                                None,
-                                move || s_qr_start.start_qr_login(),
-                            ))
+                            .child(
+                                when(move || r_login_btn() == DeviceLayout::Mobile, {
+                                    let s_app = s_app_start.clone();
+                                    move || {
+                                        let s = s_app.clone();
+                                        primary_pill_btn("拉起 B站 App 登录", None, move || {
+                                            s.start_app_login()
+                                        })
+                                    }
+                                })
+                                .otherwise({
+                                    let s_qr = s_qr_start.clone();
+                                    move || {
+                                        let s = s_qr.clone();
+                                        primary_pill_btn("发起 B站二维码登录", None, move || {
+                                            s.start_qr_login()
+                                        })
+                                    }
+                                }),
+                            )
                             .child(secondary_pill_btn(
                                 move || "同步我的收藏夹".into(),
                                 move || s_sync_f.refresh_account_and_folders(),
@@ -78,85 +102,16 @@ pub(super) fn render_account_panel(store: AppStore) -> impl IntoElement {
                                 || !s_qr_show.qr_status.get().is_empty()
                         },
                         move || {
-                            let s_c = s_qr_copy.clone();
-                            let s_st = s_qr_stat.clone();
-                            let s_qr_img = s_qr_copy.clone();
-                            view()
-                                .flex_row()
-                                .flex_wrap()
-                                .items_center()
-                                .p_4()
-                                .gap_4()
-                                .rounded(px(12.0))
-                                .bg(bg_surface_container())
-                                .border_1()
-                                .border_color(outline_variant())
-                                .child(when(move || s_qr_img.qr_session.get().is_some(), {
-                                    let s_qr_reactive = s_qr_copy.clone();
-                                    move || render_qr_code(s_qr_reactive.clone(), 200.0)
-                                }))
-                                .child(
-                                    view()
-                                        .flex_1()
-                                        .flex_col()
-                                        .items_start()
-                                        .gap_3()
-                                        .child(
-                                            text(move || s_st.qr_status.get())
-                                                .text_size(px(13.0))
-                                                .font_weight(FontWeight::MEDIUM)
-                                                .text_color(on_surface()),
-                                        )
-                                        .child(when(
-                                            move || s_c.qr_session.get().is_some(),
-                                            move || {
-                                                let s_btn = s_c.clone();
-                                                primary_pill_btn(
-                                                    "复制登录链接到剪贴板",
-                                                    None,
-                                                    move || {
-                                                        if let Some(qr) =
-                                                            s_btn.qr_session.get_untracked()
-                                                        {
-                                                            let _ = set_clipboard_text(qr.url);
-                                                            s_btn.status_message.set(
-                                                                "已复制 B站登录链接，请用手机 B站打开确认"
-                                                                    .into(),
-                                                            );
-                                                        }
-                                                    },
-                                                )
-                                            },
-                                        )),
-                                )
-                        },
-                    ))
-                    .child(
-                        view()
-                            .flex_row()
-                            .gap_2()
-                            .child(
-                                input()
-                                    .flex_1()
-                                    .px_3()
-                                    .py(px(9.0))
-                                    .rounded(px(10.0))
-                                    .bg(bg_surface_highest())
-                                    .border_1()
-                                    .border_color(outline_variant())
-                                    .text_color(on_surface())
-                                    .masked(true)
-                                    .value(move || s_ck_val.cookie_input.get())
-                                    .placeholder("或直接粘贴 SESSDATA / Cookie 登录")
-                                    .on_change(move |v: &str| {
-                                        s_ck_chg.cookie_input.set(v.to_owned())
-                                    }),
+                            let s_m = s_qr_body.clone();
+                            let s_d = s_qr_body.clone();
+                            let r_m = r_qr_layout.clone();
+                            when(
+                                move || r_m() == DeviceLayout::Mobile,
+                                move || render_mobile_login_card(s_m.clone()),
                             )
-                            .child(secondary_pill_btn(
-                                move || "Cookie 登录".into(),
-                                move || s_ck_btn.login_with_cookie_input(),
-                            )),
-                    ),
+                            .otherwise(move || render_desktop_login_card(s_d.clone()))
+                        },
+                    )),
             )
             .child(
                 settings_card("三端显示模式（Windows / Android / 海豹06EV 车机）").child(
@@ -191,10 +146,12 @@ pub(super) fn render_account_panel(store: AppStore) -> impl IntoElement {
                             .gap_2()
                             .child(icon(Icon::CloudDone, 18.0, tertiary_hsla()))
                             .child(
-                                text(move || format!("本地音频缓存：{}", s_cache_lbl.cache_summary()))
-                                    .text_size(px(14.0))
-                                    .tabular_nums()
-                                    .text_color(on_surface()),
+                                text(move || {
+                                    format!("本地音频缓存：{}", s_cache_lbl.cache_summary())
+                                })
+                                .text_size(px(14.0))
+                                .tabular_nums()
+                                .text_color(on_surface()),
                             ),
                     )
                     .child(
@@ -261,10 +218,128 @@ pub(super) fn render_account_panel(store: AppStore) -> impl IntoElement {
     )
 }
 
+fn render_mobile_login_card(store: AppStore) -> impl IntoElement {
+    let s_st = store.clone();
+    let s_has_btns = store.clone();
+    let s_open = store.clone();
+    let s_copy = store.clone();
+    let s_has_qr = store.clone();
+    let s_qr_img = store;
+
+    view()
+        .flex_col()
+        .items_center()
+        .p_4()
+        .gap_3()
+        .rounded(px(12.0))
+        .bg(bg_surface_container())
+        .border_1()
+        .border_color(outline_variant())
+        .child(
+            text(move || s_st.qr_status.get())
+                .text_size(px(13.0))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(on_surface())
+                .text_center(),
+        )
+        .child(when(
+            move || s_has_btns.qr_session.get().is_some(),
+            move || {
+                let s_reopen = s_open.clone();
+                let s_cp = s_copy.clone();
+                view()
+                    .flex_row()
+                    .flex_wrap()
+                    .justify_center()
+                    .gap_2()
+                    .child(primary_pill_btn("再次拉起 B站 App", None, move || {
+                        s_reopen.open_qr_in_bilibili_app()
+                    }))
+                    .child(secondary_pill_btn(
+                        move || "复制登录链接".into(),
+                        move || {
+                            if let Some(qr) = s_cp.qr_session.get_untracked() {
+                                let _ = set_clipboard_text(qr.url);
+                                s_cp.status_message
+                                    .set("已复制 B站登录链接，请用手机 B站打开确认".into());
+                            }
+                        },
+                    ))
+            },
+        ))
+        .child(when(
+            move || s_has_qr.qr_session.get().is_some(),
+            move || {
+                view()
+                    .flex_col()
+                    .items_center()
+                    .gap_2()
+                    .pt(px(4.0))
+                    .child(render_qr_code(s_qr_img.clone(), 180.0))
+                    .child(
+                        text("未安装 B站 App 时，也可用其他设备扫码登录")
+                            .text_size(px(12.0))
+                            .text_color(on_surface_variant())
+                            .text_center(),
+                    )
+            },
+        ))
+}
+
+fn render_desktop_login_card(store: AppStore) -> impl IntoElement {
+    let s_qr_img = store.clone();
+    let s_qr_reactive = store.clone();
+    let s_st = store.clone();
+    let s_c = store;
+
+    view()
+        .flex_row()
+        .flex_wrap()
+        .items_center()
+        .p_4()
+        .gap_4()
+        .rounded(px(12.0))
+        .bg(bg_surface_container())
+        .border_1()
+        .border_color(outline_variant())
+        .child(when(
+            move || s_qr_img.qr_session.get().is_some(),
+            move || render_qr_code(s_qr_reactive.clone(), 200.0),
+        ))
+        .child(
+            view()
+                .flex_1()
+                .min_w(px(200.0))
+                .flex_col()
+                .items_start()
+                .gap_3()
+                .child(
+                    text(move || s_st.qr_status.get())
+                        .text_size(px(13.0))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(on_surface()),
+                )
+                .child(when(
+                    move || s_c.qr_session.get().is_some(),
+                    move || {
+                        let s_btn = s_c.clone();
+                        primary_pill_btn("复制登录链接到剪贴板", None, move || {
+                            if let Some(qr) = s_btn.qr_session.get_untracked() {
+                                let _ = set_clipboard_text(qr.url);
+                                s_btn
+                                    .status_message
+                                    .set("已复制 B站登录链接，请用手机 B站打开确认".into());
+                            }
+                        })
+                    },
+                )),
+        )
+}
+
 fn settings_card(title: &'static str) -> View {
     view()
         .flex_col()
-        .p(px(20.0))
+        .p(px(18.0))
         .gap_3()
         .rounded(px(14.0))
         .border_1()

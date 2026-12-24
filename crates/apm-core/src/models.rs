@@ -182,6 +182,17 @@ pub struct QrCodeSession {
     pub qrcode_key: String,
 }
 
+impl QrCodeSession {
+    /// Constructs a Bilibili mobile App deep-link (`bilibili://browser?url=...`)
+    /// so mobile devices can open the login confirmation page directly in the Bilibili App.
+    pub fn bilibili_app_url(&self) -> String {
+        let mut link =
+            Url::parse("bilibili://browser").expect("static bilibili://browser URL is valid");
+        link.query_pairs_mut().append_pair("url", &self.url);
+        link.into()
+    }
+}
+
 /// Polling result for a Bilibili QR login session.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum QrPollStatus {
@@ -388,5 +399,22 @@ mod tests {
         assert!(restored.session.is_none());
         assert_eq!(restored.play_mode, PlayMode::Shuffle);
         assert_eq!(restored.layout_mode, DeviceLayout::Car);
+    }
+
+    #[test]
+    fn builds_bilibili_app_deep_link_with_encoded_qr_url() {
+        let qr = QrCodeSession {
+            url: "https://passport.bilibili.com/h5-app/passport/login/scan?navhide=1&qrcode_key=abc123".into(),
+            qrcode_key: "abc123".into(),
+        };
+        let app_url = qr.bilibili_app_url();
+        assert!(app_url.starts_with("bilibili://browser?url="));
+        let parsed = Url::parse(&app_url).unwrap();
+        let inner = parsed
+            .query_pairs()
+            .find(|(k, _)| k == "url")
+            .map(|(_, v)| v.into_owned())
+            .unwrap();
+        assert_eq!(inner, qr.url);
     }
 }

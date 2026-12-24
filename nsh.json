@@ -21,7 +21,7 @@
       "write": ["${dataDir}", "${cacheDir}"]
     },
     "openUrl": {
-      "schemes": ["https", "http"]
+      "schemes": ["https", "http", "bilibili"]
     }
   }
 }

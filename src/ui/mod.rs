@@ -54,6 +54,7 @@ pub fn render_root(store: AppStore) -> impl IntoElement {
     let s_body = store.clone();
     let s_sheet_vis = store.clone();
     let s_sheet_body = store.clone();
+    let r_acct = resolved_layout.clone();
     let r_body = resolved_layout.clone();
     let r_sheet = resolved_layout.clone();
 
@@ -72,7 +73,8 @@ pub fn render_root(store: AppStore) -> impl IntoElement {
                 .child(
                     when(move || s_acct.show_account_panel.get(), {
                         let s = store.clone();
-                        move || render_account_panel(s.clone())
+                        let r = r_acct.clone();
+                        move || render_account_panel(s.clone(), r.clone())
                     })
                     .otherwise(move || {
                         let s_car = s_body.clone();
