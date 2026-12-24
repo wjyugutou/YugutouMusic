@@ -21,7 +21,9 @@ use nsh_core::prelude::*;
 
 use crate::icons::Icon;
 use crate::store::AppStore;
-use crate::theme_tokens::{bg_surface, on_surface};
+use crate::theme_tokens::{
+    EASE_DECEL, MOTION_SHEET_MS, bg_surface, effective_duration, on_surface,
+};
 
 use self::account::render_account_panel;
 use self::car::render_car_layout;
@@ -58,10 +60,25 @@ pub fn render_root(store: AppStore) -> impl IntoElement {
     let r_body = resolved_layout.clone();
     let r_sheet = resolved_layout.clone();
 
+    let sheet_active = {
+        let s = store.clone();
+        let r = resolved_layout.clone();
+        move || {
+            !s.show_account_panel.get()
+                && s.show_mobile_sheet.get()
+                && r() == DeviceLayout::Mobile
+        }
+    };
+
+    let sa_sc = sheet_active.clone();
+    let sa_op = sheet_active.clone();
+    let sa_pe = sheet_active;
+
     view()
         .relative()
         .flex_1()
         .flex_col()
+        .overflow_hidden()
         .bg(bg_surface())
         .text_color(on_surface())
         .child(
@@ -69,6 +86,19 @@ pub fn render_root(store: AppStore) -> impl IntoElement {
                 .flex_1()
                 .flex_col()
                 .p_safe_area()
+                .origin_top()
+                .transition_all()
+                .duration(move || effective_duration(MOTION_SHEET_MS))
+                .ease_bezier(EASE_DECEL.0, EASE_DECEL.1, EASE_DECEL.2, EASE_DECEL.3)
+                .scale(move || if sa_sc() { 0.95_f32 } else { 1.0_f32 })
+                .opacity(move || if sa_op() { 0.4_f32 } else { 1.0_f32 })
+                .pointer_events(move || {
+                    if sa_pe() {
+                        PointerEvents::None
+                    } else {
+                        PointerEvents::Auto
+                    }
+                })
                 .child(render_top_bar(store.clone(), resolved_layout))
                 .child(
                     when(move || s_acct.show_account_panel.get(), {
@@ -100,11 +130,7 @@ pub fn render_root(store: AppStore) -> impl IntoElement {
                 ),
         )
         .child(when(
-            move || {
-                !s_sheet_vis.show_account_panel.get()
-                    && s_sheet_vis.show_mobile_sheet.get()
-                    && r_sheet() == DeviceLayout::Mobile
-            },
+            move || !s_sheet_vis.show_account_panel.get() && r_sheet() == DeviceLayout::Mobile,
             move || render_mobile_fullscreen_sheet(s_sheet_body.clone()),
         ))
 }

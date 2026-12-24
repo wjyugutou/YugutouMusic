@@ -6,9 +6,9 @@ use nsh_core::prelude::*;
 use crate::icons::{Icon, icon};
 use crate::store::{AppStore, LyricsState};
 use crate::theme_tokens::{
-    bg_surface_container, bg_surface_high, bg_surface_high_hover, bg_surface_hover, on_primary,
-    on_primary_hsla, on_surface, on_surface_variant, outline_hover, outline_variant, primary,
-    primary_hover, primary_hsla,
+    MOTION_STATE_MS, bg_surface_container, bg_surface_high, bg_surface_high_hover,
+    bg_surface_hover, effective_duration, on_primary, on_primary_hsla, on_surface,
+    on_surface_variant, outline_hover, outline_variant, primary, primary_hover, primary_hsla,
 };
 
 // ============================================================================
@@ -32,9 +32,9 @@ pub(super) fn progress_slider(store: AppStore, thick: bool) -> impl IntoElement 
         "h-1.5 rounded-full bg-[#30353A]"
     };
     let thumb_cls = if thick {
-        "size-6 rounded-full bg-[#89CEFF] cursor-pointer transition hover:scale-110 hover:bg-[#A8DCFF] hover:ring-4 hover:ring-[#89CEFF]/30 group-hover:scale-105 group-hover:bg-[#A8DCFF] active:scale-125"
+        "size-6 rounded-full bg-[#89CEFF] cursor-pointer transition duration-[120ms] ease-out hover:scale-110 hover:bg-[#A8DCFF] hover:ring-4 hover:ring-[#89CEFF]/30 group-hover:scale-105 group-hover:bg-[#A8DCFF] active:scale-[1.2]"
     } else {
-        "size-3.5 rounded-full bg-[#89CEFF] cursor-pointer transition hover:scale-125 hover:bg-[#A8DCFF] hover:ring-4 hover:ring-[#89CEFF]/35 group-hover:scale-110 group-hover:bg-[#A8DCFF] group-hover:ring-2 group-hover:ring-[#89CEFF]/25 active:scale-125"
+        "size-3.5 rounded-full bg-[#89CEFF] cursor-pointer transition duration-[120ms] ease-out hover:scale-125 hover:bg-[#A8DCFF] hover:ring-4 hover:ring-[#89CEFF]/35 group-hover:scale-110 group-hover:bg-[#A8DCFF] group-hover:ring-2 group-hover:ring-[#89CEFF]/25 active:scale-125"
     };
 
     view().flex_1().child(
@@ -77,7 +77,7 @@ pub(super) fn volume_slider(store: AppStore) -> impl IntoElement {
                 .track_class("h-6 justify-center cursor-pointer")
                 .indicator_class("h-1.5 rounded-full bg-[#30353A]")
                 .range_class("rounded-full bg-[#89CEFF]")
-                .thumb_class("size-3.5 rounded-full bg-[#89CEFF] cursor-pointer transition hover:scale-125 hover:bg-[#A8DCFF] hover:ring-4 hover:ring-[#89CEFF]/35 group-hover:scale-110 group-hover:bg-[#A8DCFF] group-hover:ring-2 group-hover:ring-[#89CEFF]/25 active:scale-125")
+                .thumb_class("size-3.5 rounded-full bg-[#89CEFF] cursor-pointer transition duration-[120ms] ease-out hover:scale-125 hover:bg-[#A8DCFF] hover:ring-4 hover:ring-[#89CEFF]/35 group-hover:scale-110 group-hover:bg-[#A8DCFF] group-hover:ring-2 group-hover:ring-[#89CEFF]/25 active:scale-125")
                 .on_change(move |v: &SliderValue| {
                     s_chg.set_volume((v.end() / 100.0) as f32);
                 }),
@@ -104,9 +104,11 @@ pub(super) fn primary_pill_btn(
         .rounded_full()
         .bg(primary())
         .cursor_pointer()
-        .transition()
+        .transition_all()
+        .duration(move || effective_duration(MOTION_STATE_MS))
+        .ease_out()
         .hover(|s| s.bg(primary_hover()))
-        .active(|s| s.opacity(0.8))
+        .active(|s| s.scale(0.95).opacity(0.82))
         .on_press(on_click)
         .child(match leading {
             Some(ico) => icon(ico, 16.0, on_primary_hsla()).into_element(),
@@ -133,12 +135,14 @@ pub(super) fn secondary_pill_btn(
         .border_1()
         .border_color(outline_variant())
         .cursor_pointer()
-        .transition()
+        .transition_all()
+        .duration(move || effective_duration(MOTION_STATE_MS))
+        .ease_out()
         .hover(|s| {
             s.bg(bg_surface_high_hover())
                 .border_color(primary().opacity(0.6))
         })
-        .active(|s| s.opacity(0.75))
+        .active(|s| s.scale(0.95).opacity(0.82))
         .on_press(on_click)
         .child(
             text(label)
@@ -165,7 +169,9 @@ pub(super) fn icon_btn<C: IntoElement>(
         .items_center()
         .justify_center()
         .cursor_pointer()
-        .transition()
+        .transition_all()
+        .duration(move || effective_duration(MOTION_STATE_MS))
+        .ease_out()
         .hover(|s| {
             if filled {
                 s.bg(primary_hover()).scale(1.06)
@@ -173,7 +179,7 @@ pub(super) fn icon_btn<C: IntoElement>(
                 s.bg(bg_surface_high_hover()).border_color(outline_hover())
             }
         })
-        .active(|s| s.opacity(0.75))
+        .active(|s| s.scale(0.95).opacity(0.82))
         .on_press(on_click)
         .child(content())
 }

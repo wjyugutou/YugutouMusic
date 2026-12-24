@@ -7,10 +7,11 @@ use nsh_core::prelude::*;
 use crate::icons::{Icon, icon, icon_reactive};
 use crate::store::AppStore;
 use crate::theme_tokens::{
-    Density, bg_surface, bg_surface_container, bg_surface_high, bg_surface_high_hover,
-    bg_surface_hover, bg_surface_low, cover_art_reactive, on_primary_hsla, on_surface,
-    on_surface_hsla, on_surface_variant, on_surface_variant_hsla, outline_hover, outline_variant,
-    primary, primary_hsla, secondary_container, secondary_container_hover, tertiary_hsla,
+    Density, EASE_DECEL, MOTION_ENTER_MS, MOTION_EXIT_MS, MOTION_STATE_MS, bg_surface,
+    bg_surface_container, bg_surface_high, bg_surface_high_hover, bg_surface_hover, bg_surface_low,
+    cover_art_reactive, effective_duration, on_primary_hsla, on_surface, on_surface_hsla,
+    on_surface_variant, on_surface_variant_hsla, outline_hover, outline_variant, primary,
+    primary_hsla, secondary_container, secondary_container_hover, tertiary_hsla,
 };
 
 use super::components::{LyricsVariant, icon_btn, lyrics_view, progress_slider, volume_slider};
@@ -30,6 +31,7 @@ pub(super) fn render_desktop_layout(store: AppStore) -> impl IntoElement {
         .flex_col()
         .child(
             view()
+                .relative()
                 .flex_1()
                 .flex_row()
                 .overflow_hidden()
@@ -134,10 +136,52 @@ pub(super) fn render_desktop_layout(store: AppStore) -> impl IntoElement {
                                 .child(render_track_list(store.clone(), Density::Desktop)),
                         ),
                 )
-                .child(when(
-                    move || s_drawer.show_lyrics_drawer.get(),
-                    move || render_desktop_lyrics_drawer(s_drawer_body.clone()),
-                )),
+                .child({
+                    let s_dur = s_drawer.clone();
+                    let s_op = s_drawer.clone();
+                    let s_tx = s_drawer.clone();
+                    let s_pe = s_drawer;
+                    view()
+                        .absolute()
+                        .top(px(0.0))
+                        .bottom(px(0.0))
+                        .right(px(0.0))
+                        .w(px(290.0))
+                        .z_index(20)
+                        .flex_col()
+                        .transition_all()
+                        .duration(move || {
+                            let ms = if s_dur.show_lyrics_drawer.get() {
+                                MOTION_ENTER_MS
+                            } else {
+                                MOTION_EXIT_MS
+                            };
+                            effective_duration(ms)
+                        })
+                        .ease_bezier(EASE_DECEL.0, EASE_DECEL.1, EASE_DECEL.2, EASE_DECEL.3)
+                        .opacity(move || {
+                            if s_op.show_lyrics_drawer.get() {
+                                1.0_f32
+                            } else {
+                                0.0_f32
+                            }
+                        })
+                        .translate_x(move || {
+                            if s_tx.show_lyrics_drawer.get() {
+                                px(0.0)
+                            } else {
+                                px(24.0)
+                            }
+                        })
+                        .pointer_events(move || {
+                            if s_pe.show_lyrics_drawer.get() {
+                                PointerEvents::Auto
+                            } else {
+                                PointerEvents::None
+                            }
+                        })
+                        .child(render_desktop_lyrics_drawer(s_drawer_body))
+                }),
         )
         .child(render_desktop_player_bar(store))
 }
@@ -188,6 +232,7 @@ fn render_desktop_lyrics_drawer(store: AppStore) -> impl IntoElement {
     let s_qual = store.clone();
 
     view()
+        .flex_1()
         .w(px(290.0))
         .flex_shrink_0()
         .flex_col()
@@ -224,9 +269,11 @@ fn render_desktop_lyrics_drawer(store: AppStore) -> impl IntoElement {
                         .items_center()
                         .justify_center()
                         .cursor_pointer()
-                        .transition()
+                        .transition_all()
+                        .duration(move || effective_duration(MOTION_STATE_MS))
+                        .ease_out()
                         .hover(|s| s.bg(bg_surface_high_hover()).border_color(outline_hover()))
-                        .active(|s| s.opacity(0.6))
+                        .active(|s| s.scale(0.95).opacity(0.75))
                         .on_press(move || s_close.show_lyrics_drawer.set(false))
                         .child(icon(Icon::Close, 18.0, on_surface_variant_hsla())),
                 ),
@@ -330,7 +377,77 @@ fn render_desktop_player_bar(store: AppStore) -> impl IntoElement {
                         .tabular_nums()
                         .text_color(primary()),
                 )
-                .child(progress_slider(store.clone(), false))
+                .child({
+                    let track_width = signal(0.0_f32);
+                    let last_preview = signal(0_u64);
+                    let s_prev_eff = store.clone();
+                    effect(move || {
+                        if let Some(secs) = s_prev_eff.scrub_preview_secs.get() {
+                            last_preview.set(secs);
+                        }
+                    });
+                    let s_tip_op = store.clone();
+                    let s_tip_ty = store.clone();
+                    let s_tip_x = store.clone();
+                    let s_tip_dur = store.clone();
+                    view()
+                        .relative()
+                        .flex_1()
+                        .flex_row()
+                        .items_center()
+                        .on_layout(move |bounds: &Bounds<Points>| {
+                            track_width.set(f32::from(bounds.size.width));
+                        })
+                        .child(progress_slider(store.clone(), false))
+                        .child(
+                            view()
+                                .absolute()
+                                .top(px(-28.0))
+                                .left(move || {
+                                    let dur = s_tip_dur.duration_secs.get().max(1) as f32;
+                                    let secs = s_tip_x
+                                        .scrub_preview_secs
+                                        .get()
+                                        .unwrap_or_else(|| last_preview.get())
+                                        as f32;
+                                    let frac = (secs / dur).clamp(0.0, 1.0);
+                                    let tw = track_width.get();
+                                    let x = (tw * frac - 24.0).clamp(0.0, (tw - 48.0).max(0.0));
+                                    px(x)
+                                })
+                                .px(px(8.0))
+                                .py(px(2.0))
+                                .rounded(px(6.0))
+                                .bg(bg_surface_high())
+                                .border_1()
+                                .border_color(outline_variant())
+                                .pointer_events(PointerEvents::None)
+                                .transition_all()
+                                .duration(move || effective_duration(MOTION_STATE_MS))
+                                .ease_out()
+                                .opacity(move || {
+                                    if s_tip_op.scrub_preview_secs.get().is_some() {
+                                        1.0_f32
+                                    } else {
+                                        0.0_f32
+                                    }
+                                })
+                                .translate_y(move || {
+                                    if s_tip_ty.scrub_preview_secs.get().is_some() {
+                                        px(0.0)
+                                    } else {
+                                        px(4.0)
+                                    }
+                                })
+                                .child(
+                                    text(move || format_duration(last_preview.get()))
+                                        .text_size(px(11.0))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .tabular_nums()
+                                        .text_color(primary()),
+                                ),
+                        )
+                })
                 .child(
                     text(move || format_duration(s_dur.duration_secs.get()))
                         .w(px(46.0))

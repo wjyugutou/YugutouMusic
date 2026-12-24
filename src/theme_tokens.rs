@@ -5,7 +5,35 @@
 //! - Touch (Android): one-handed thumb comfort (56px rows)
 //! - Driving (BYD Seal 06EV 12.8" DiLink 100): oversized ≥60px targets & +30% type
 
+use nsh_core::TransformKind;
 use nsh_core::prelude::*;
+
+// ============================================================================
+// Motion tokens (matching Stitch Design System `9245064771937931982`)
+// ============================================================================
+
+/// Fast interactive feedback (hover, press, slider thumb).
+pub const MOTION_STATE_MS: f32 = 120.0;
+/// Stage crossfade (cover ↔ lyrics in car & mobile).
+pub const MOTION_STAGE_MS: f32 = 240.0;
+/// Entering surfaces (desktop lyrics drawer, cover scale).
+pub const MOTION_ENTER_MS: f32 = 260.0;
+/// Exiting surfaces.
+#[allow(dead_code)]
+pub const MOTION_EXIT_MS: f32 = 180.0;
+/// Linked fullscreen mobile sheet choreography.
+pub const MOTION_SHEET_MS: f32 = 320.0;
+/// Emphasized decelerating curve (`surface-enter`).
+pub const EASE_DECEL: (f32, f32, f32, f32) = (0.2, 0.0, 0.0, 1.0);
+/// Emphasized accelerating curve (`surface-exit`).
+#[allow(dead_code)]
+pub const EASE_ACCEL: (f32, f32, f32, f32) = (0.3, 0.0, 1.0, 1.0);
+
+/// Returns `0.0` when the user has enabled reduced motion.
+#[inline]
+pub fn effective_duration(ms: f32) -> f32 {
+    if reduce_motion() { 0.0 } else { ms }
+}
 
 // ============================================================================
 // Dark-first Ocean Cyan palette (Calm Technical Precision)
@@ -268,6 +296,66 @@ pub fn cover_art_reactive(
                     move || st_vis().0,
                     move || {
                         let st_inner = st_bars.clone();
+                        let bars = [
+                            (animated_value(0.4), 0.0_f32, 0.55_f32, 0.40_f32),
+                            (animated_value(0.4), 200.0_f32, 1.00_f32, 0.40_f32),
+                            (animated_value(0.4), 450.0_f32, 0.72_f32, 0.40_f32),
+                        ];
+                        let running: std::rc::Rc<std::cell::RefCell<Vec<Animation>>> =
+                            std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+                        let running_eff = running.clone();
+                        let bars_eff = bars.clone();
+
+                        effect(move || {
+                            let (_active, playing) = st_inner();
+                            for anim in running_eff.borrow_mut().drain(..) {
+                                anim.stop();
+                            }
+                            if playing && !reduce_motion() {
+                                let mut active_anims = Vec::with_capacity(3);
+                                for (val, delay_ms, _, _) in &bars_eff {
+                                    let up = Animation::timing(
+                                        val,
+                                        1.0,
+                                        Timing::new(450.0, Easing::EaseInOut),
+                                    );
+                                    let down = Animation::timing(
+                                        val,
+                                        0.35,
+                                        Timing::new(450.0, Easing::EaseInOut),
+                                    );
+                                    let cycle = Animation::sequence([up, down])
+                                        .reset_before_iteration(false)
+                                        .looped(None);
+                                    let anim = if *delay_ms > 0.0 {
+                                        Animation::sequence([Animation::delay(*delay_ms), cycle])
+                                    } else {
+                                        cycle
+                                    };
+                                    val.set(0.35);
+                                    let _ = anim.start();
+                                    active_anims.push(anim);
+                                }
+                                *running_eff.borrow_mut() = active_anims;
+                            } else {
+                                for (val, _, static_play, static_pause) in &bars_eff {
+                                    val.stop();
+                                    val.set(if playing { *static_play } else { *static_pause });
+                                }
+                            }
+                        });
+
+                        let running_clean = running;
+                        let bars_clean = bars.clone();
+                        cleanup(move || {
+                            for anim in running_clean.borrow_mut().drain(..) {
+                                anim.stop();
+                            }
+                            for (val, _, _, _) in &bars_clean {
+                                val.stop();
+                            }
+                        });
+
                         view()
                             .absolute()
                             .top(px(0.0))
@@ -280,9 +368,9 @@ pub fn cover_art_reactive(
                             .justify_center()
                             .pb(px((size_pt * 0.16).max(5.0)))
                             .gap(px(3.0))
-                            .child(eq_bar(st_inner.clone(), 0.55, 0.35))
-                            .child(eq_bar(st_inner.clone(), 1.0, 0.50))
-                            .child(eq_bar(st_inner, 0.72, 0.40))
+                            .child(eq_bar(&bars[0].0))
+                            .child(eq_bar(&bars[1].0))
+                            .child(eq_bar(&bars[2].0))
                     },
                 )
                 .into_element()
@@ -291,17 +379,12 @@ pub fn cover_art_reactive(
         })
 }
 
-fn eq_bar(
-    state: std::rc::Rc<dyn Fn() -> (bool, bool) + 'static>,
-    playing_ratio: f32,
-    paused_ratio: f32,
-) -> impl IntoElement {
+fn eq_bar(value: &AnimatedValue) -> impl IntoElement {
     view()
         .w(px(3.0))
-        .h(move || {
-            let (_active, playing) = state();
-            px(16.0 * if playing { playing_ratio } else { paused_ratio })
-        })
+        .h(px(16.0))
         .rounded_full()
         .bg(primary())
+        .origin_bottom()
+        .bind_transform(TransformKind::ScaleY, value)
 }

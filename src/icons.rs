@@ -4,7 +4,11 @@
 //! 比亚迪密封06EV汽车头单元和WSL无头测试）呈现相同的图标
 //! 字体文件或网络依赖性为零。
 
+use nsh_core::canvas::CanvasGradient;
 use nsh_core::prelude::*;
+
+/// Brand logo SVG path: Concept B (negative-space fishbone play emblem, 512×512).
+const BRAND_PLAY_PATH: &str = "M 120 112 C 120 92 142 80 160 90 L 414 234 C 432 244 432 268 414 278 L 160 422 C 142 432 120 420 120 400 Z";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[allow(dead_code)]
@@ -140,6 +144,57 @@ pub fn icon_reactive(
     })
     .w(px(size_pt))
     .h(px(size_pt))
+    .flex_shrink_0()
+    .pointer_events(PointerEvents::None)
+}
+
+/// Renders the "鱼骨头播放器" brand logo (Concept B: negative-space play emblem).
+///
+/// Mirrors `assets/icon.svg` with native vector drawing so all targets remain crisp
+/// without bundled bitmap assets.
+pub fn brand_logo(size_fn: impl Fn() -> f32 + Clone + 'static) -> impl IntoElement {
+    let s_draw = size_fn.clone();
+    let s_w = size_fn.clone();
+    let s_h = size_fn;
+
+    let bg: Hsla = rgb(0x0F1418).into();
+    let grad_start = rgb(0x89CEFF);
+    let grad_end = rgb(0x0EA5E9);
+
+    canvas(move || {
+        let scale = s_draw() / 512.0;
+        let play_grad = CanvasGradient::linear(point(px(0.0), px(0.0)), point(px(512.0), px(512.0)))
+            .add_color_stop(Percentage(0.0), grad_start)
+            .add_color_stop(Percentage(1.0), grad_end);
+
+        Painter::new()
+            .save()
+            .scale(scale, scale)
+            // Deep slate rounded square background
+            .begin_path()
+            .round_rect(bounds(point(px(0.0), px(0.0)), Size::new(px(512.0), px(512.0))), px(115.0))
+            .fill_color(bg)
+            .fill()
+            // Solid Ocean Cyan rounded play emblem
+            .fill_style(play_grad)
+            .fill_svg(BRAND_PLAY_PATH)
+            // Negative-space fishbone soundwave ribs & spine
+            .fill_color(bg)
+            .begin_path()
+            .round_rect(bounds(point(px(156.0), px(246.0)), Size::new(px(164.0), px(20.0))), px(10.0))
+            .round_rect(bounds(point(px(176.0), px(210.0)), Size::new(px(18.0), px(92.0))), px(9.0))
+            .round_rect(bounds(point(px(210.0), px(180.0)), Size::new(px(18.0), px(152.0))), px(9.0))
+            .round_rect(bounds(point(px(244.0), px(200.0)), Size::new(px(18.0), px(112.0))), px(9.0))
+            .round_rect(bounds(point(px(278.0), px(222.0)), Size::new(px(18.0), px(68.0))), px(9.0))
+            .fill()
+            // Eye cutout
+            .begin_path()
+            .arc(348.0, 256.0, 14.0, 0.0, std::f32::consts::TAU)
+            .fill()
+            .restore()
+    })
+    .w(move || px(s_w()))
+    .h(move || px(s_h()))
     .flex_shrink_0()
     .pointer_events(PointerEvents::None)
 }

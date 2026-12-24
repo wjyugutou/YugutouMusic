@@ -63,6 +63,10 @@ nsh package --target android    # 打包 Android APK（手机竖屏 + 车机横�
 
 > **海豹06EV 车机使用建议**：若车机固件允许侧载 APK，可直接安装后在顶部切换到「海豹06EV 车机模式」；若固件收紧了侧载权限，安装在安卓手机上并通过 DiLink 100 的 **CarLink / HiCar / 蓝牙 MediaSession** 即可无缝控制与播放。
 
+## 相关仓库
+
+- [wjyugutou/QQMusic2BilibiliMusic](https://github.com/wjyugutou/QQMusic2BilibiliMusic) — 配套的 QQ 音乐转 B站音乐相关仓库，可与本播放器配合管理歌单/曲源。
+
 ## 许可证
 
 本项目采用 [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)（SPDX: `LicenseRef-MITNC-1.0`）。

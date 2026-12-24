@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="512" height="512" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="grad-b" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#89CEFF"/>
+      <stop offset="100%" stop-color="#0EA5E9"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="512" height="512" rx="115" fill="#0F1418"/>
+  <!-- 实心海洋青圆角播放徽章 -->
+  <path d="M 120 112 C 120 92 142 80 160 90 L 414 234 C 432 244 432 268 414 278 L 160 422 C 142 432 120 420 120 400 Z" fill="url(#grad-b)"/>
+  <!-- 内部深色负空间镂空鱼骨声波 -->
+  <rect x="156" y="246" width="164" height="20" rx="10" fill="#0F1418"/>
+  <rect x="176" y="210" width="18" height="92" rx="9" fill="#0F1418"/>
+  <rect x="210" y="180" width="18" height="152" rx="9" fill="#0F1418"/>
+  <rect x="244" y="200" width="18" height="112" rx="9" fill="#0F1418"/>
+  <rect x="278" y="222" width="18" height="68" rx="9" fill="#0F1418"/>
+  <circle cx="348" cy="256" r="14" fill="#0F1418"/>
+</svg>

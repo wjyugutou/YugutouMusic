@@ -7,9 +7,10 @@ use nsh_core::prelude::*;
 use crate::icons::{Icon, icon, icon_reactive};
 use crate::store::AppStore;
 use crate::theme_tokens::{
-    Density, bg_surface, bg_surface_high, bg_surface_high_hover, bg_surface_low,
-    cover_art_reactive, on_primary, on_primary_hsla, on_surface, on_surface_hsla,
-    on_surface_variant, outline_variant, primary, primary_hover, primary_hsla,
+    Density, EASE_DECEL, MOTION_ENTER_MS, MOTION_STAGE_MS, MOTION_STATE_MS, bg_surface,
+    bg_surface_high, bg_surface_high_hover, bg_surface_low, cover_art_reactive, effective_duration,
+    on_primary, on_primary_hsla, on_surface, on_surface_hsla, on_surface_variant, outline_variant,
+    primary, primary_hover, primary_hsla,
 };
 
 use super::components::{LyricsVariant, lyrics_view, progress_slider};
@@ -74,12 +75,14 @@ pub(super) fn render_car_layout(store: AppStore) -> impl IntoElement {
                                 .border_1()
                                 .border_color(outline_variant())
                                 .cursor_pointer()
-                                .transition()
+                                .transition_all()
+                                .duration(move || effective_duration(MOTION_STATE_MS))
+                                .ease_out()
                                 .hover(|s| {
                                     s.bg(bg_surface_high_hover())
                                         .border_color(primary().opacity(0.6))
                                 })
-                                .active(|s| s.opacity(0.75))
+                                .active(|s| s.scale(0.95).opacity(0.82))
                                 .on_press(move || {
                                     let cur = s_lyr_toggle.show_driving_lyrics.get_untracked();
                                     s_lyr_toggle.show_driving_lyrics.set(!cur);
@@ -99,27 +102,96 @@ pub(super) fn render_car_layout(store: AppStore) -> impl IntoElement {
                                 ),
                         ),
                 )
-                .child(
-                    when(
-                        move || !s_lyr_vis.show_driving_lyrics.get(),
-                        move || {
-                            let s_c = s_cover.clone();
-                            let s_t = s_title.clone();
-                            let s_a = s_artist.clone();
+                .child({
+                    let s_cov_op = s_lyr_vis.clone();
+                    let s_cov_ty = s_lyr_vis.clone();
+                    let s_cov_sc = s_lyr_vis.clone();
+                    let s_cov_pe = s_lyr_vis.clone();
+                    let s_cov_play = store.clone();
+                    let s_lyr_op = s_lyr_vis.clone();
+                    let s_lyr_ty = s_lyr_vis.clone();
+                    let s_lyr_sc = s_lyr_vis.clone();
+                    let s_lyr_pe = s_lyr_vis;
+
+                    view()
+                        .relative()
+                        .flex_1()
+                        .overflow_hidden()
+                        .child({
+                            let s_c = s_cover;
+                            let s_t = s_title;
+                            let s_a = s_artist;
                             view()
-                                .flex_1()
+                                .absolute()
+                                .top(px(0.0))
+                                .bottom(px(0.0))
+                                .left(px(0.0))
+                                .right(px(0.0))
                                 .flex_col()
                                 .items_center()
                                 .justify_center()
                                 .gap(px(16.0))
-                                .child(cover_art_reactive(
-                                    move || {
-                                        s_c.current_track().map(|t| t.cover).unwrap_or_default()
-                                    },
-                                    210.0,
-                                    18.0,
-                                    None,
-                                ))
+                                .origin_center()
+                                .transition_all()
+                                .duration(move || effective_duration(MOTION_STAGE_MS))
+                                .ease_bezier(EASE_DECEL.0, EASE_DECEL.1, EASE_DECEL.2, EASE_DECEL.3)
+                                .opacity(move || {
+                                    if !s_cov_op.show_driving_lyrics.get() {
+                                        1.0_f32
+                                    } else {
+                                        0.0_f32
+                                    }
+                                })
+                                .translate_y(move || {
+                                    if !s_cov_ty.show_driving_lyrics.get() {
+                                        px(0.0)
+                                    } else {
+                                        px(10.0)
+                                    }
+                                })
+                                .scale(move || {
+                                    if !s_cov_sc.show_driving_lyrics.get() {
+                                        1.0_f32
+                                    } else {
+                                        0.98_f32
+                                    }
+                                })
+                                .pointer_events(move || {
+                                    if !s_cov_pe.show_driving_lyrics.get() {
+                                        PointerEvents::Auto
+                                    } else {
+                                        PointerEvents::None
+                                    }
+                                })
+                                .child(
+                                    view()
+                                        .origin_center()
+                                        .transition_transform()
+                                        .duration(move || effective_duration(MOTION_ENTER_MS))
+                                        .ease_bezier(
+                                            EASE_DECEL.0,
+                                            EASE_DECEL.1,
+                                            EASE_DECEL.2,
+                                            EASE_DECEL.3,
+                                        )
+                                        .scale(move || {
+                                            if s_cov_play.is_playing.get() {
+                                                1.0_f32
+                                            } else {
+                                                0.94_f32
+                                            }
+                                        })
+                                        .child(cover_art_reactive(
+                                            move || {
+                                                s_c.current_track()
+                                                    .map(|t| t.cover)
+                                                    .unwrap_or_default()
+                                            },
+                                            210.0,
+                                            18.0,
+                                            None,
+                                        )),
+                                )
                                 .child(
                                     view()
                                         .flex_col()
@@ -154,10 +226,50 @@ pub(super) fn render_car_layout(store: AppStore) -> impl IntoElement {
                                             .truncate(),
                                         ),
                                 )
-                        },
-                    )
-                    .otherwise(move || lyrics_view(s_lyrics_title.clone(), LyricsVariant::Driving)),
-                )
+                        })
+                        .child(
+                            view()
+                                .absolute()
+                                .top(px(0.0))
+                                .bottom(px(0.0))
+                                .left(px(0.0))
+                                .right(px(0.0))
+                                .flex_col()
+                                .origin_center()
+                                .transition_all()
+                                .duration(move || effective_duration(MOTION_STAGE_MS))
+                                .ease_bezier(EASE_DECEL.0, EASE_DECEL.1, EASE_DECEL.2, EASE_DECEL.3)
+                                .opacity(move || {
+                                    if s_lyr_op.show_driving_lyrics.get() {
+                                        1.0_f32
+                                    } else {
+                                        0.0_f32
+                                    }
+                                })
+                                .translate_y(move || {
+                                    if s_lyr_ty.show_driving_lyrics.get() {
+                                        px(0.0)
+                                    } else {
+                                        px(10.0)
+                                    }
+                                })
+                                .scale(move || {
+                                    if s_lyr_sc.show_driving_lyrics.get() {
+                                        1.0_f32
+                                    } else {
+                                        0.98_f32
+                                    }
+                                })
+                                .pointer_events(move || {
+                                    if s_lyr_pe.show_driving_lyrics.get() {
+                                        PointerEvents::Auto
+                                    } else {
+                                        PointerEvents::None
+                                    }
+                                })
+                                .child(lyrics_view(s_lyrics_title, LyricsVariant::Driving)),
+                        )
+                })
                 .child(
                     // Thick draggable car scrubber
                     view()
@@ -202,12 +314,14 @@ pub(super) fn render_car_layout(store: AppStore) -> impl IntoElement {
                                 .items_center()
                                 .justify_center()
                                 .cursor_pointer()
-                                .transition()
+                                .transition_all()
+                                .duration(move || effective_duration(MOTION_STATE_MS))
+                                .ease_out()
                                 .hover(|s| {
                                     s.bg(bg_surface_high_hover())
                                         .border_color(primary().opacity(0.6))
                                 })
-                                .active(|s| s.opacity(0.75))
+                                .active(|s| s.scale(0.95).opacity(0.82))
                                 .on_press(move || s_prev.prev_track())
                                 .child(icon(Icon::SkipPrevious, 34.0, on_surface_hsla())),
                         )
@@ -222,9 +336,11 @@ pub(super) fn render_car_layout(store: AppStore) -> impl IntoElement {
                                 .items_center()
                                 .justify_center()
                                 .cursor_pointer()
-                                .transition()
+                                .transition_all()
+                                .duration(move || effective_duration(MOTION_STATE_MS))
+                                .ease_out()
                                 .hover(|s| s.bg(primary_hover()))
-                                .active(|s| s.opacity(0.8))
+                                .active(|s| s.scale(0.95).opacity(0.82))
                                 .on_press(move || s_play.toggle_play_pause())
                                 .child(icon_reactive(
                                     move || {
@@ -263,12 +379,14 @@ pub(super) fn render_car_layout(store: AppStore) -> impl IntoElement {
                                 .items_center()
                                 .justify_center()
                                 .cursor_pointer()
-                                .transition()
+                                .transition_all()
+                                .duration(move || effective_duration(MOTION_STATE_MS))
+                                .ease_out()
                                 .hover(|s| {
                                     s.bg(bg_surface_high_hover())
                                         .border_color(primary().opacity(0.6))
                                 })
-                                .active(|s| s.opacity(0.75))
+                                .active(|s| s.scale(0.95).opacity(0.82))
                                 .on_press(move || s_next.next_track(false))
                                 .child(icon(Icon::SkipNext, 34.0, on_surface_hsla())),
                         ),

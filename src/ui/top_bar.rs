@@ -3,7 +3,7 @@
 use apm_core::DeviceLayout;
 use nsh_core::prelude::*;
 
-use crate::icons::{Icon, icon, icon_reactive};
+use crate::icons::{Icon, brand_logo, icon};
 use crate::store::AppStore;
 use crate::theme_tokens::{
     bg_surface_high, bg_surface_high_hover, bg_surface_low, on_surface, on_surface_variant,
@@ -28,9 +28,7 @@ pub(super) fn render_top_bar(
     let r_acct_px = resolved.clone();
     let r_acct_py = resolved.clone();
     let r_acct_sz = resolved.clone();
-    let r_icon_w = resolved.clone();
-    let r_icon_h = resolved.clone();
-    let is_car_icon = resolved;
+    let r_icon_sz = resolved;
 
     let s_status = store.clone();
     let s_mode = store.clone();
@@ -77,39 +75,11 @@ pub(super) fn render_top_bar(
                     })
                 })
                 .overflow_hidden()
-                .child(
-                    view()
-                        .w(move || {
-                            px(match r_icon_w() {
-                                DeviceLayout::Car => 46.0,
-                                DeviceLayout::Desktop => 36.0,
-                                _ => 34.0,
-                            })
-                        })
-                        .h(move || {
-                            px(match r_icon_h() {
-                                DeviceLayout::Car => 46.0,
-                                DeviceLayout::Desktop => 36.0,
-                                _ => 34.0,
-                            })
-                        })
-                        .flex_shrink_0()
-                        .rounded(px(10.0))
-                        .bg(secondary_container())
-                        .items_center()
-                        .justify_center()
-                        .child(icon_reactive(
-                            move || {
-                                if is_car_icon() == DeviceLayout::Car {
-                                    Icon::DirectionsCar
-                                } else {
-                                    Icon::GraphicEq
-                                }
-                            },
-                            20.0,
-                            primary_hsla,
-                        )),
-                )
+                .child(brand_logo(move || match r_icon_sz() {
+                    DeviceLayout::Car => 46.0,
+                    DeviceLayout::Desktop => 36.0,
+                    _ => 34.0,
+                }))
                 .child(
                     view()
                         .flex_1()
