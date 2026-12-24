@@ -162,6 +162,20 @@ impl AppStore {
 
         store.install_media_session_handlers();
 
+        // Automatically load tracks for the persisted (or first) folder on startup
+        // because `cached_tracks` is intentionally not persisted in Storage.
+        if store.tracks.get_untracked().is_empty() {
+            let initial_folder_id = store
+                .selected_folder_id
+                .get_untracked()
+                .filter(|id| persisted.imported_folders.iter().any(|f| f.id == *id))
+                .or_else(|| persisted.imported_folders.first().map(|f| f.id));
+            if let Some(fid) = initial_folder_id {
+                store.selected_folder_id.set(Some(fid));
+                store.load_folder_tracks(fid, false);
+            }
+        }
+
         // Quietly check for packaged app updates on startup via `nsh/updater`.
         let lang = locale().as_str().to_owned();
         spawn(prompt_for_update(
@@ -680,8 +694,14 @@ impl AppStore {
 
         spawn(async move {
             let client = store.client.clone();
-            let res = background(async move { client.fetch_folder_tracks(media_id, 10).await }).await;
+            let res =
+                background(async move { client.fetch_folder_tracks(media_id, 10).await }).await;
 
+            let is_stale =
+                !mark_imported && store.selected_folder_id.get_untracked() != Some(media_id);
+            if is_stale {
+                return;
+            }
             store.loading_folder.set(false);
             match res {
                 Ok(Ok((mut folder, tracks))) => {

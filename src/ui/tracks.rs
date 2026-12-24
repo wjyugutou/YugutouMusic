@@ -136,6 +136,7 @@ pub(super) fn render_tracks_toolbar(store: AppStore, density: Density) -> impl I
 
 pub(super) fn render_track_list(store: AppStore, density: Density) -> impl IntoElement {
     let s_empty = store.clone();
+    let s_loading = store.clone();
     let s_items = store.clone();
     let s_row = store.clone();
     let is_driving = density == Density::Driving;
@@ -145,19 +146,29 @@ pub(super) fn render_track_list(store: AppStore, density: Density) -> impl IntoE
         .flex_col()
         .gap(px(if is_driving { 12.0 } else { 6.0 }))
         .child(
-            when(move || s_empty.filtered_tracks().is_empty(), move || {
-                view()
-                    .p(px(24.0))
-                    .rounded(px(12.0))
-                    .bg(bg_surface_low())
-                    .border_1()
-                    .border_color(outline_variant())
-                    .child(
-                        text("当前列表为空 · 请先选择或导入 B站收藏夹")
+            when(
+                move || s_empty.filtered_tracks().is_empty(),
+                move || {
+                    let s_l = s_loading.clone();
+                    view()
+                        .p(px(24.0))
+                        .rounded(px(12.0))
+                        .bg(bg_surface_low())
+                        .border_1()
+                        .border_color(outline_variant())
+                        .child(
+                            text(move || {
+                                if s_l.loading_folder.get() {
+                                    "正在加载收藏夹歌曲..."
+                                } else {
+                                    "当前列表为空 · 请先选择或导入 B站收藏夹"
+                                }
+                            })
                             .text_size(px(if is_driving { 18.0 } else { 14.0 }))
                             .text_color(on_surface_variant()),
-                    )
-            })
+                        )
+                },
+            )
             .otherwise(move || {
                 let s_i = s_items.clone();
                 let s_r = s_row.clone();
