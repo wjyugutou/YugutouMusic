@@ -2,3 +2,11 @@
 /.nsh
 /node_modules
 *.log
+
+# Signing secrets & keystores (never commit)
+*.jks
+*.keystore
+*.secret
+/keys
+
+apm-release.jks

@@ -7,7 +7,8 @@
   "rust": ".",
   "root": "App",
   "updater": {
-    "github": "wjyugutou/YugutouMusic"
+    "github": "wjyugutou/YugutouMusic",
+    "publicKey": "M6CxyW+r71w71VCsC7AbLkGp3sK6nUzNrovfQiEV7Fw="
   },
   "capabilities": {
     "windows": true,
