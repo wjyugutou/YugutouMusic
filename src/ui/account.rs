@@ -17,6 +17,12 @@ pub(super) fn render_account_panel(
     store: AppStore,
     resolved: impl Fn() -> DeviceLayout + Clone + 'static,
 ) -> impl IntoElement {
+    let s_back = store.clone();
+    on_back_press(move || {
+        s_back.show_account_panel.set(false);
+        true
+    });
+
     let r_pad = resolved.clone();
     let r_login_btn = resolved.clone();
     let r_qr_layout = resolved;
