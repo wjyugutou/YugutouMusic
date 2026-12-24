@@ -53,17 +53,10 @@ pub(super) fn render_tracks_toolbar(store: AppStore, density: Density) -> impl I
                             .text_color(on_surface()),
                         )
                         .child(
-                            text(move || {
-                                let n = s_count.tracks.get().len();
-                                if is_desktop_d {
-                                    format!("{n} 首 · 桌面高密度 48px")
-                                } else {
-                                    format!("{n} 首")
-                                }
-                            })
-                            .text_size(px(12.5))
-                            .tabular_nums()
-                            .text_color(on_surface_variant()),
+                            text(move || format!("{} 首", s_count.tracks.get().len()))
+                                .text_size(px(12.5))
+                                .tabular_nums()
+                                .text_color(on_surface_variant()),
                         ),
                 )
                 .child(

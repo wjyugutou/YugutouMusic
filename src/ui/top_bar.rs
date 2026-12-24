@@ -8,7 +8,6 @@ use crate::store::AppStore;
 use crate::theme_tokens::{
     bg_surface_high, bg_surface_high_hover, bg_surface_low, on_surface, on_surface_variant,
     outline_variant, primary, primary_hsla, secondary_container, secondary_container_hover,
-    tertiary,
 };
 
 pub(super) fn render_top_bar(
@@ -17,11 +16,11 @@ pub(super) fn render_top_bar(
 ) -> impl IntoElement {
     let r_brand = resolved.clone();
     let r_brand_sz = resolved.clone();
-    let r_badge = resolved.clone();
-    let r_badge_col = resolved.clone();
     let r_sub = resolved.clone();
     let r_pad_x = resolved.clone();
     let r_pad_y = resolved.clone();
+    let r_bar_gap = resolved.clone();
+    let r_left_gap = resolved.clone();
     let r_mode_px = resolved.clone();
     let r_mode_py = resolved.clone();
     let r_mode_rad = resolved.clone();
@@ -47,7 +46,7 @@ pub(super) fn render_top_bar(
             px(match r_pad_x() {
                 DeviceLayout::Car => 24.0,
                 DeviceLayout::Desktop => 20.0,
-                _ => 14.0,
+                _ => 12.0,
             })
         })
         .py(move || {
@@ -57,7 +56,12 @@ pub(super) fn render_top_bar(
                 _ => 10.0,
             })
         })
-        .gap_3()
+        .gap(move || {
+            px(match r_bar_gap() {
+                DeviceLayout::Mobile => 8.0,
+                _ => 12.0,
+            })
+        })
         .border_b_1()
         .border_color(outline_variant())
         .bg(bg_surface_low())
@@ -66,22 +70,27 @@ pub(super) fn render_top_bar(
                 .flex_1()
                 .flex_row()
                 .items_center()
-                .gap_3()
+                .gap(move || {
+                    px(match r_left_gap() {
+                        DeviceLayout::Mobile => 8.0,
+                        _ => 12.0,
+                    })
+                })
                 .overflow_hidden()
                 .child(
                     view()
                         .w(move || {
-                            px(if r_icon_w() == DeviceLayout::Car {
-                                46.0
-                            } else {
-                                36.0
+                            px(match r_icon_w() {
+                                DeviceLayout::Car => 46.0,
+                                DeviceLayout::Desktop => 36.0,
+                                _ => 34.0,
                             })
                         })
                         .h(move || {
-                            px(if r_icon_h() == DeviceLayout::Car {
-                                46.0
-                            } else {
-                                36.0
+                            px(match r_icon_h() {
+                                DeviceLayout::Car => 46.0,
+                                DeviceLayout::Desktop => 36.0,
+                                _ => 34.0,
                             })
                         })
                         .flex_shrink_0()
@@ -97,7 +106,7 @@ pub(super) fn render_top_bar(
                                     Icon::GraphicEq
                                 }
                             },
-                            22.0,
+                            20.0,
                             primary_hsla,
                         )),
                 )
@@ -105,59 +114,27 @@ pub(super) fn render_top_bar(
                     view()
                         .flex_1()
                         .flex_col()
+                        .justify_center()
                         .gap(px(2.0))
                         .overflow_hidden()
                         .child(
-                            view()
-                                .flex_row()
-                                .items_center()
-                                .flex_wrap()
-                                .gap_2()
-                                .child(
-                                    text(move || match r_brand() {
-                                        DeviceLayout::Car => "海豹06EV 车机",
-                                        _ => "鱼骨头播放器",
-                                    })
-                                    .text_size(move || {
-                                        px(match r_brand_sz() {
-                                            DeviceLayout::Car => 20.0,
-                                            DeviceLayout::Desktop => 16.0,
-                                            _ => 15.0,
-                                        })
-                                    })
-                                    .font_weight(FontWeight::BOLD)
-                                    .text_color(on_surface())
-                                    .truncate(),
-                                )
-                                .child(
-                                    view()
-                                        .px(px(10.0))
-                                        .py(px(2.0))
-                                        .rounded_full()
-                                        .bg(bg_surface_high())
-                                        .border_1()
-                                        .border_color(outline_variant())
-                                        .child(
-                                            text(move || match r_badge() {
-                                                DeviceLayout::Car => "低眩光深色 · ≥60px 防误触",
-                                                DeviceLayout::Desktop => "Windows 桌面 · 紧凑档位",
-                                                DeviceLayout::Mobile => "Android 手机 · 触控档位",
-                                                DeviceLayout::Auto => "自动",
-                                            })
-                                            .text_size(px(11.0))
-                                            .font_weight(FontWeight::MEDIUM)
-                                            .text_color(move || {
-                                                if r_badge_col() == DeviceLayout::Car {
-                                                    tertiary()
-                                                } else {
-                                                    primary()
-                                                }
-                                            }),
-                                        ),
-                                ),
+                            text(move || match r_brand() {
+                                DeviceLayout::Car => "海豹06EV 车机",
+                                _ => "鱼骨头播放器",
+                            })
+                            .text_size(move || {
+                                px(match r_brand_sz() {
+                                    DeviceLayout::Car => 20.0,
+                                    DeviceLayout::Desktop => 16.0,
+                                    _ => 15.5,
+                                })
+                            })
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(on_surface())
+                            .truncate(),
                         )
                         .child(when(
-                            move || r_sub() != DeviceLayout::Car,
+                            move || r_sub() == DeviceLayout::Desktop,
                             move || {
                                 text(move || s_status.status_message.get())
                                     .text_size(px(12.0))
@@ -173,74 +150,78 @@ pub(super) fn render_top_bar(
                 .items_center()
                 .flex_shrink_0()
                 .gap_2()
-                .child(
-                    view()
-                        .flex_row()
-                        .items_center()
-                        .gap(px(6.0))
-                        .px(move || {
-                            px(if r_mode_px() == DeviceLayout::Car {
-                                18.0
-                            } else {
-                                12.0
+                .when(cfg!(debug_assertions), |bar| {
+                    bar.child(
+                        view()
+                            .flex_row()
+                            .items_center()
+                            .gap(px(5.0))
+                            .px(move || {
+                                px(match r_mode_px() {
+                                    DeviceLayout::Car => 18.0,
+                                    DeviceLayout::Desktop => 12.0,
+                                    _ => 10.0,
+                                })
                             })
-                        })
-                        .py(move || {
-                            px(if r_mode_py() == DeviceLayout::Car {
-                                14.0
-                            } else {
-                                8.0
+                            .py(move || {
+                                px(match r_mode_py() {
+                                    DeviceLayout::Car => 14.0,
+                                    DeviceLayout::Desktop => 8.0,
+                                    _ => 7.0,
+                                })
                             })
-                        })
-                        .rounded(move || {
-                            px(if r_mode_rad() == DeviceLayout::Car {
-                                12.0
-                            } else {
-                                10.0
+                            .rounded(move || {
+                                px(if r_mode_rad() == DeviceLayout::Car {
+                                    12.0
+                                } else {
+                                    10.0
+                                })
                             })
-                        })
-                        .bg(bg_surface_high())
-                        .border_1()
-                        .border_color(outline_variant())
-                        .cursor_pointer()
-                        .transition()
-                        .hover(|s| {
-                            s.bg(bg_surface_high_hover())
-                                .border_color(primary().opacity(0.6))
-                        })
-                        .active(|s| s.opacity(0.75))
-                        .on_press(move || s_mode.cycle_layout_mode())
-                        .child(icon(Icon::DirectionsCar, 16.0, primary_hsla()))
-                        .child(
-                            text(move || format!("视图:{}", s_mode_lbl.layout_mode.get().label()))
+                            .bg(bg_surface_high())
+                            .border_1()
+                            .border_color(outline_variant())
+                            .cursor_pointer()
+                            .transition()
+                            .hover(|s| {
+                                s.bg(bg_surface_high_hover())
+                                    .border_color(primary().opacity(0.6))
+                            })
+                            .active(|s| s.opacity(0.75))
+                            .on_press(move || s_mode.cycle_layout_mode())
+                            .child(icon(Icon::DirectionsCar, 15.0, primary_hsla()))
+                            .child(
+                                text(move || {
+                                    format!("视图:{}", s_mode_lbl.layout_mode.get().label())
+                                })
                                 .text_size(move || {
-                                    px(if r_mode_sz() == DeviceLayout::Car {
-                                        15.0
-                                    } else {
-                                        13.0
+                                    px(match r_mode_sz() {
+                                        DeviceLayout::Car => 15.0,
+                                        DeviceLayout::Desktop => 13.0,
+                                        _ => 12.0,
                                     })
                                 })
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(on_surface()),
-                        ),
-                )
+                            ),
+                    )
+                })
                 .child(
                     view()
                         .flex_row()
                         .items_center()
-                        .gap(px(6.0))
+                        .gap(px(5.0))
                         .px(move || {
-                            px(if r_acct_px() == DeviceLayout::Car {
-                                18.0
-                            } else {
-                                12.0
+                            px(match r_acct_px() {
+                                DeviceLayout::Car => 18.0,
+                                DeviceLayout::Desktop => 12.0,
+                                _ => 11.0,
                             })
                         })
                         .py(move || {
-                            px(if r_acct_py() == DeviceLayout::Car {
-                                14.0
-                            } else {
-                                8.0
+                            px(match r_acct_py() {
+                                DeviceLayout::Car => 14.0,
+                                DeviceLayout::Desktop => 8.0,
+                                _ => 7.0,
                             })
                         })
                         .rounded_full()
@@ -258,7 +239,7 @@ pub(super) fn render_top_bar(
                             let cur = s_acct.show_account_panel.get_untracked();
                             s_acct.show_account_panel.set(!cur);
                         })
-                        .child(icon(Icon::Person, 16.0, primary_hsla()))
+                        .child(icon(Icon::Person, 15.0, primary_hsla()))
                         .child(
                             text(move || {
                                 if s_acct_lbl.show_account_panel.get() {
@@ -273,15 +254,17 @@ pub(super) fn render_top_bar(
                                     "登录/设置".into()
                                 }
                             })
+                            .max_w(px(120.0))
                             .text_size(move || {
-                                px(if r_acct_sz() == DeviceLayout::Car {
-                                    15.0
-                                } else {
-                                    13.0
+                                px(match r_acct_sz() {
+                                    DeviceLayout::Car => 15.0,
+                                    DeviceLayout::Desktop => 13.0,
+                                    _ => 12.5,
                                 })
                             })
                             .font_weight(FontWeight::MEDIUM)
-                            .text_color(on_surface()),
+                            .text_color(on_surface())
+                            .truncate(),
                         ),
                 ),
         )

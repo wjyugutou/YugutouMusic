@@ -5,6 +5,7 @@ test("verifies 3-device layouts and account settings without demo playlist or co
   const initialTexts = app.texts().join("\n");
   expect(initialTexts).toContain("鱼骨头播放器");
   expect(initialTexts).not.toContain("示例歌单");
+  expect(initialTexts).not.toContain("紧凑档位");
 
   // Cycle layout: Auto -> Car cockpit mode (BYD Seal 06 EV 12.8" DiLink 100)
   await app.press("视图:自动适配");
@@ -14,9 +15,9 @@ test("verifies 3-device layouts and account settings without demo playlist or co
 
   // Cycle layout: Car -> Desktop -> Mobile
   await app.press("视图:车机模式");
-  expect(app.texts().join("\n")).toContain("Windows 桌面");
+  expect(app.texts().join("\n")).toContain("收藏夹列表");
   await app.press("视图:桌面模式");
-  expect(app.texts().join("\n")).toContain("Android 手机");
+  expect(app.texts().join("\n")).toContain("点击展开全屏播放与歌词");
 
   // Open Account / Settings panel in Mobile layout and verify App login & no Cookie login
   await app.press("登录/设置");
