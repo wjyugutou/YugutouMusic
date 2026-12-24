@@ -14,7 +14,7 @@ use nsh_core::runtime::{UpdatePromptOptions, prompt_for_update};
 use nsh_core::storage::Storage;
 
 const STORAGE_KEY: &str = "apm_rust_state_v1";
-pub const RELEASES_URL: &str = "https://github.com/wjyugutou/apm-rust/releases";
+pub const RELEASES_URL: &str = "https://github.com/wjyugutou/YugutouMusic/releases";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MobileTab {

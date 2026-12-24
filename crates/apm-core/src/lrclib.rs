@@ -8,7 +8,7 @@ use crate::lyrics::{LyricSource, Lyrics, from_plain_text, parse_lrc};
 use crate::models::Track;
 use crate::title_clean::clean_song_title;
 
-pub const LRCLIB_USER_AGENT: &str = "apm-rust/0.1 (https://github.com/wjyugutou/apm-rust)";
+pub const LRCLIB_USER_AGENT: &str = "YugutouMusic/0.1 (https://github.com/wjyugutou/YugutouMusic)";
 const LRCLIB_SEARCH_URL: &str = "https://lrclib.net/api/search";
 const DURATION_TOLERANCE_SECS: f64 = 5.0;
 const MAX_CANDIDATE_QUERIES: usize = 4;

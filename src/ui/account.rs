@@ -173,7 +173,7 @@ pub(super) fn render_account_panel(
                 settings_card("应用更新（nsh/updater）")
                     .child(
                         text(format!(
-                            "当前版本：v{} · 更新源：GitHub (wjyugutou/apm-rust)",
+                            "当前版本：v{} · 更新源：GitHub (wjyugutou/YugutouMusic)",
                             env!("CARGO_PKG_VERSION")
                         ))
                         .text_size(px(14.0))

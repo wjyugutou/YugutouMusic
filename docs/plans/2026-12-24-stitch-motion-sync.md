@@ -1,8 +1,8 @@
-# 动效同步计划：Stitch `9245064771937931982` → `apm-rust`（NSH 0.11）
+# 动效同步计划：Stitch `9245064771937931982` → `YugutouMusic`（NSH 0.11）
 
 ## 目标
 
-将 Stitch 设计稿 `9245064771937931982`（**Cross-Platform Player UI Redesign**，更新时间 `2026-12-24T11:35:05Z`）中新增的动效与微交互，基于 **NSH 0.11 真实支持且已核实的 API** 落地到 `apm-rust` 三端（Windows 桌面、海豹 06EV 车机、Android 手机），并统一遵循系统 `reduce_motion()` 设置。
+将 Stitch 设计稿 `9245064771937931982`（**Cross-Platform Player UI Redesign**，更新时间 `2026-12-24T11:35:05Z`）中新增的动效与微交互，基于 **NSH 0.11 真实支持且已核实的 API** 落地到 `YugutouMusic` 三端（Windows 桌面、海豹 06EV 车机、Android 手机），并统一遵循系统 `reduce_motion()` 设置。
 
 ---
 
@@ -35,7 +35,7 @@
 >    - **方案**：
 >      - 桌面歌词抽屉收展（`290px ↔ 0`）：使用 `ElementRef::animate_layout(LayoutTransition)` 配合内部 `opacity + translate_x(24px)`；或采用右侧绝对定位浮层仅做纯 GPU `opacity + translate_x` 滑入/淡出（见文末待确认 #1）。
 >      - 手机全屏 Sheet 圆角（`24px ↔ 0px`）：展开时固定或按状态切换圆角，视觉主体由 `.origin_bottom()` + `translate_y + scale + opacity` 完成平滑过渡。
-> 3. **现有 `when(...)` 直接挂载/卸载会导致无退出动画**：如 [desktop.rs](file:///d:/wwwwwwwwwwj/apm-rust/src/ui/desktop.rs#L138-L139)、[car.rs](file:///d:/wwwwwwwwwwj/apm-rust/src/ui/car.rs#L103-L160) 与 [mod.rs](file:///d:/wwwwwwwwwwj/apm-rust/src/ui/mod.rs#L101-L108) 当前都用 `when(...)`。
+> 3. **现有 `when(...)` 直接挂载/卸载会导致无退出动画**：如 [desktop.rs](file:///d:/wwwwwwwwwwj/YugutouMusic/src/ui/desktop.rs#L138-L139)、[car.rs](file:///d:/wwwwwwwwwwj/YugutouMusic/src/ui/car.rs#L103-L160) 与 [mod.rs](file:///d:/wwwwwwwwwwj/YugutouMusic/src/ui/mod.rs#L101-L108) 当前都用 `when(...)`。
 >    - **方案**：需要退出/交叉过渡的层改为**常驻视图树**，用响应式 `opacity` + `transform` + `pointer_events(PointerEvents::None / Auto)` 控制显隐与可点击性，中途反向操作也能丝滑打断，不闪烁。
 
 ---
@@ -61,7 +61,7 @@
 
 ## 三、分项改动映射
 
-### 1. 均衡器 3 柱脉动 `eqPulse`（[theme_tokens.rs](file:///d:/wwwwwwwwwwj/apm-rust/src/theme_tokens.rs#L294-L307)）
+### 1. 均衡器 3 柱脉动 `eqPulse`（[theme_tokens.rs](file:///d:/wwwwwwwwwwj/YugutouMusic/src/theme_tokens.rs#L294-L307)）
 - 现状：`eq_bar` 根据播放状态直接切换静态 `h(16 * ratio)`。
 - 改动：
   - 每个可见的 3 柱指示器创建 3 个 `animated_value(0.4)`，使用 `TransformKind::ScaleY` + `.origin_bottom()` 绑定到固定高度 `16px` 的竖条上。
@@ -71,14 +71,14 @@
   - 注册 `cleanup(...)` 停止 3 个 `Animation`，防止列表滚动/切歌卸载后残留动画句柄。
 - 注：如果列表行数多，只在 `active == true`（当前曲目行）的 `when(...)` 内部创建 `animated_value`，整张歌单同时最多只有 **1 组（3 个值）** 在跑动画。
 
-### 2. 滑块拇指与按钮按压反馈（[components.rs](file:///d:/wwwwwwwwwwj/apm-rust/src/ui/components.rs#L34-L178)）
+### 2. 滑块拇指与按钮按压反馈（[components.rs](file:///d:/wwwwwwwwwwj/YugutouMusic/src/ui/components.rs#L34-L178)）
 - 进度条/音量条拇指：`progress_slider` / `volume_slider` 已含 `transition hover:scale-125 active:scale-125`；核对三端数值：
   - 桌面 / 手机：`hover/active scale(1.25)`，补齐 `duration-[120ms] ease-out`。
   - 车机 `thick = true`：`active:scale-[1.2]`（避免驾驶时过于夸张），补齐 `duration-[120ms] ease-out`。
 - `primary_pill_btn`、`secondary_pill_btn`、`icon_btn`：补充 `.duration(effective_duration(MOTION_STATE_MS)).ease_out()` 与 `.active(|s| s.scale(0.95).opacity(0.82))`。
-- 车机大按钮（[car.rs](file:///d:/wwwwwwwwwwj/apm-rust/src/ui/car.rs#L190-L275)）同步补充 `active(|s| s.scale(0.95).opacity(0.82))` 和 `120ms ease-out`。
+- 车机大按钮（[car.rs](file:///d:/wwwwwwwwwwj/YugutouMusic/src/ui/car.rs#L190-L275)）同步补充 `active(|s| s.scale(0.95).opacity(0.82))` 和 `120ms ease-out`。
 
-### 3. Windows 桌面端（[desktop.rs](file:///d:/wwwwwwwwwwj/apm-rust/src/ui/desktop.rs)）
+### 3. Windows 桌面端（[desktop.rs](file:///d:/wwwwwwwwwwj/YugutouMusic/src/ui/desktop.rs)）
 - **右侧歌词抽屉滑入/淡出**：
   - 现状：`when(show_lyrics_drawer, render_desktop_lyrics_drawer)` 硬切挂载/卸载。
   - 改动（二选一，推荐方案 A）：
@@ -86,10 +86,10 @@
     - **方案 B（推挤布局）**：对抽屉父容器使用 `ElementRef::animate_layout(LayoutTransition)`，收起时宽 `0` + 内部内容 `translate_x(24px) + opacity(0.0)`。
 - **拖动进度条悬浮时间戳气泡（`#scrub-tooltip`）**：
   - 利用现有 `store.scrub_preview_secs: Signal<Option<u64>>`（无需新增信号！）。
-  - 在 [desktop.rs](file:///d:/wwwwwwwwwwj/apm-rust/src/ui/desktop.rs#L320-L345) 进度条容器上设 `.relative()`，在其上方叠加绝对定位气泡：当 `scrub_preview_secs.get()` 为 `Some(secs)` 时显示（`opacity: 1, translate_y(0)`），水平偏移按 `secs / duration` 百分比计算（并 clamp 在轨道宽度内），松手 `on_change_end` 清空 `scrub_preview_secs` 后淡出隐藏。
+  - 在 [desktop.rs](file:///d:/wwwwwwwwwwj/YugutouMusic/src/ui/desktop.rs#L320-L345) 进度条容器上设 `.relative()`，在其上方叠加绝对定位气泡：当 `scrub_preview_secs.get()` 为 `Some(secs)` 时显示（`opacity: 1, translate_y(0)`），水平偏移按 `secs / duration` 百分比计算（并 clamp 在轨道宽度内），松手 `on_change_end` 清空 `scrub_preview_secs` 后淡出隐藏。
   - 注：需确保桌面进度条容器拿到可用宽度（或用 `left(pct)` 减去半宽 `24px` 近似定位；若 NSH `on_layout` 需要精确夹紧，可用 `ElementRef` 缓存轨道宽度）。
 
-### 4. 海豹 06EV 车机驾驶模式（[car.rs](file:///d:/wwwwwwwwwwj/apm-rust/src/ui/car.rs)）
+### 4. 海豹 06EV 车机驾驶模式（[car.rs](file:///d:/wwwwwwwwwwj/YugutouMusic/src/ui/car.rs)）
 - **封面播放态呼吸缩放**：
   - 给 `cover_art_reactive(..., 210.0, 18.0, None)` 外包一层 `view()`：
     - `.origin_center().transition_transform().duration(effective_duration(260.0)).ease_bezier(0.2, 0.0, 0.0, 1.0)`
@@ -101,17 +101,17 @@
     - 可见：`opacity(1.0)`、`translate_y(px(0.0))`、`scale(1.0)`、`pointer_events(PointerEvents::Auto)`
     - 隐藏：`opacity(0.0)`、`translate_y(px(10.0))`、`scale(0.98)`、`pointer_events(PointerEvents::None)`
 
-### 5. Android 手机端（[mobile.rs](file:///d:/wwwwwwwwwwj/apm-rust/src/ui/mobile.rs) + [mod.rs](file:///d:/wwwwwwwwwwj/apm-rust/src/ui/mod.rs)）
+### 5. Android 手机端（[mobile.rs](file:///d:/wwwwwwwwwwj/YugutouMusic/src/ui/mobile.rs) + [mod.rs](file:///d:/wwwwwwwwwwj/YugutouMusic/src/ui/mod.rs)）
 - **全屏播放器三层联动编排（核心改动）**：
   - 现状：底层壳在 `mod.rs` 内、迷你条在 `mobile.rs` 内，Sheet 用 `when(...)` 挂载在 `mod.rs` 顶层，三者互不联动且无退出动画。
   - 改动：
-    1. **底层壳（`.main-shell-backdrop`）**（[mod.rs](file:///d:/wwwwwwwwwwj/apm-rust/src/ui/mod.rs#L68-L100)）：当 `show_mobile_sheet && layout == Mobile && !show_account_panel` 时：
+    1. **底层壳（`.main-shell-backdrop`）**（[mod.rs](file:///d:/wwwwwwwwwwj/YugutouMusic/src/ui/mod.rs#L68-L100)）：当 `show_mobile_sheet && layout == Mobile && !show_account_panel` 时：
        - `.origin_top().transition_all().duration(effective_duration(320.0)).ease_bezier(0.2, 0.0, 0.0, 1.0)`
        - `scale(0.95)`、`opacity(0.4)`、`pointer_events(PointerEvents::None)`；关闭时恢复 `1.0 / 1.0 / Auto`。
-    2. **底部迷你条（`.mini-bar-dock`）**（[mobile.rs](file:///d:/wwwwwwwwwwj/apm-rust/src/ui/mobile.rs#L139-L237)）：
+    2. **底部迷你条（`.mini-bar-dock`）**（[mobile.rs](file:///d:/wwwwwwwwwwj/YugutouMusic/src/ui/mobile.rs#L139-L237)）：
        - 随 `show_mobile_sheet`：`translate_y(-28px) + scale(1.03) + opacity(0.0)` ↔ `translate_y(0) + scale(1.0) + opacity(1.0)`（`280ms` + `cubic-bezier(0.2, 0, 0, 1)`）。
        - **新增迷你条底部细进度条（`#mini-progress-bar`）**：`h(px(2.0))` 贴底，宽度随 `effective_position_secs / duration_secs` 实时同步。
-    3. **全屏 Sheet（`.sheet-panel`）**（[mod.rs](file:///d:/wwwwwwwwwwj/apm-rust/src/ui/mod.rs#L101-L108)）：
+    3. **全屏 Sheet（`.sheet-panel`）**（[mod.rs](file:///d:/wwwwwwwwwwj/YugutouMusic/src/ui/mod.rs#L101-L108)）：
        - 从 `when(...)` 改为**仅在 `layout == Mobile && !show_account_panel` 时常驻挂载**，由 `show_mobile_sheet` 响应式驱动：
        - `.origin_bottom().transition_all().duration(effective_duration(320.0)).ease_bezier(0.2, 0.0, 0.0, 1.0)`
        - 关闭：`translate_y(px(560.0))`（或基于 `window().height - 84.0` 动态计算）、`scale(0.94)`、`opacity(0.0)`、`rounded(px(24.0))`、`pointer_events(PointerEvents::None)`

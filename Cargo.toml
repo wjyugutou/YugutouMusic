@@ -1,5 +1,5 @@
 [package]
-name = "apm-rust"
+name = "YugutouMusic"
 version = "0.1.0"
 edition = "2024"
 license-file = "LICENSE"
@@ -15,7 +15,7 @@ linux-desktop = ["dep:nsh-platform-linux"]
 linux-sound = ["linux-desktop", "nsh-platform-linux/sound"]
 
 [[bin]]
-name = "apm-rust"
+name = "YugutouMusic"
 path = "src/main.rs"
 required-features = []
 

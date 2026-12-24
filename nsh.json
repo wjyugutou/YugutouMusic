@@ -7,7 +7,7 @@
   "rust": ".",
   "root": "App",
   "updater": {
-    "github": "wjyugutou/apm-rust"
+    "github": "wjyugutou/YugutouMusic"
   },
   "capabilities": {
     "windows": true,
@@ -15,14 +15,26 @@
     "mediaSession": true,
     "clipboard": true,
     "network": {
-      "hosts": ["*"]
+      "hosts": [
+        "*"
+      ]
     },
     "fs": {
-      "read": ["${dataDir}", "${cacheDir}"],
-      "write": ["${dataDir}", "${cacheDir}"]
+      "read": [
+        "${dataDir}",
+        "${cacheDir}"
+      ],
+      "write": [
+        "${dataDir}",
+        "${cacheDir}"
+      ]
     },
     "openUrl": {
-      "schemes": ["https", "http", "bilibili"]
+      "schemes": [
+        "https",
+        "http",
+        "bilibili"
+      ]
     }
   }
 }

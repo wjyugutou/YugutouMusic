@@ -12,7 +12,7 @@ use nsh_core::element::desktop::window as app_window;
 use nsh_core::prelude::*;
 
 /// Registers the root component for `nsh run`, `nsh test`, and `nsh package`.
-#[native_module("apm-rust/native")]
+#[native_module("YugutouMusic/native")]
 fn native(registry: &mut Registry) {
     registry.register::<App>();
 }

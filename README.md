@@ -5,7 +5,7 @@
 ## 架构概览
 
 ```text
-apm-rust/
+YugutouMusic/
 ├── crates/apm-core/   # 纯 Rust 核心引擎（无 UI 依赖）
 │   ├── wbi.rs         # B站 WBI 签名 (mixinKeyEncTab + MD5 w_rid)
 │   ├── bilibili.rs    # 扫码登录、Cookie 登录、收藏夹/订阅拉取、多P展开、DASH 音频流解析
