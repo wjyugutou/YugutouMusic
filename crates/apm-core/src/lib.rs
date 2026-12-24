@@ -9,6 +9,7 @@ pub mod models;
 pub mod qr;
 pub mod queue;
 pub mod title_clean;
+pub mod updater_http;
 pub mod wbi;
 
 pub use bilibili::{BiliClient, NavInfo, SubtitleTrack, parse_fav_media_id, pick_subtitle_tracks};

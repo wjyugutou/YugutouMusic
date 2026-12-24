@@ -176,6 +176,12 @@ impl AppStore {
             }
         }
 
+        // Windows/Linux NSH backends use ureq without `win-system-proxy`; route
+        // updater requests through `apm-core`'s reqwest client (with `system-proxy`)
+        // so OS proxy settings and env vars are honored. macOS uses NSURLSession.
+        #[cfg(any(target_os = "windows", target_os = "linux"))]
+        nsh_core::runtime::set_updater_transport(apm_core::updater_http::get);
+
         // Quietly check for packaged app updates on startup via `nsh/updater`.
         let lang = locale().as_str().to_owned();
         spawn(prompt_for_update(
