@@ -368,9 +368,10 @@ mod tests {
 
     #[test]
     fn parses_cookie_string_and_strips_session_on_sync_export() {
-        let sess =
-            BiliSession::from_cookie_input("buvid3=abc; SESSDATA=secret123; bili_jct=csrf; DedeUserID=42")
-                .unwrap();
+        let sess = BiliSession::from_cookie_input(
+            "buvid3=abc; SESSDATA=secret123; bili_jct=csrf; DedeUserID=42",
+        )
+        .unwrap();
         assert_eq!(sess.sessdata, "secret123");
         assert_eq!(sess.bili_jct, "csrf");
         assert_eq!(sess.mid, 42);

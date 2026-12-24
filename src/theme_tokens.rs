@@ -241,13 +241,16 @@ pub fn cover_art_reactive(
         .items_center()
         .justify_center()
         .child(
-            when(move || !url_check().is_empty(), move || {
-                let u = url_img.clone();
-                image(move || normalize_cover_url(&u()))
-                    .w(px(size_pt))
-                    .h(px(size_pt))
-                    .object_fit(ResizeMode::Cover)
-            })
+            when(
+                move || !url_check().is_empty(),
+                move || {
+                    let u = url_img.clone();
+                    image(move || normalize_cover_url(&u()))
+                        .w(px(size_pt))
+                        .h(px(size_pt))
+                        .object_fit(ResizeMode::Cover)
+                },
+            )
             .otherwise(move || {
                 crate::icons::icon(
                     crate::icons::Icon::MusicNote,
@@ -261,24 +264,27 @@ pub fn cover_art_reactive(
                 let st_rc = std::rc::Rc::new(state_fn);
                 let st_vis = st_rc.clone();
                 let st_bars = st_rc;
-                when(move || st_vis().0, move || {
-                    let st_inner = st_bars.clone();
-                    view()
-                        .absolute()
-                        .top(px(0.0))
-                        .bottom(px(0.0))
-                        .left(px(0.0))
-                        .right(px(0.0))
-                        .bg(scrim_dark())
-                        .flex_row()
-                        .items_end()
-                        .justify_center()
-                        .pb(px((size_pt * 0.16).max(5.0)))
-                        .gap(px(3.0))
-                        .child(eq_bar(st_inner.clone(), 0.55, 0.35))
-                        .child(eq_bar(st_inner.clone(), 1.0, 0.50))
-                        .child(eq_bar(st_inner, 0.72, 0.40))
-                })
+                when(
+                    move || st_vis().0,
+                    move || {
+                        let st_inner = st_bars.clone();
+                        view()
+                            .absolute()
+                            .top(px(0.0))
+                            .bottom(px(0.0))
+                            .left(px(0.0))
+                            .right(px(0.0))
+                            .bg(scrim_dark())
+                            .flex_row()
+                            .items_end()
+                            .justify_center()
+                            .pb(px((size_pt * 0.16).max(5.0)))
+                            .gap(px(3.0))
+                            .child(eq_bar(st_inner.clone(), 0.55, 0.35))
+                            .child(eq_bar(st_inner.clone(), 1.0, 0.50))
+                            .child(eq_bar(st_inner, 0.72, 0.40))
+                    },
+                )
                 .into_element()
             }
             None => view().into_element(),

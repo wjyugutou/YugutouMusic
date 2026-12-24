@@ -253,13 +253,15 @@ impl AppStore {
     pub fn cycle_layout_mode(&self) {
         let next = self.layout_mode.get_untracked().next();
         self.layout_mode.set(next);
-        self.status_message.set(format!("已切换视图：{}", next.label()));
+        self.status_message
+            .set(format!("已切换视图：{}", next.label()));
         self.persist();
     }
 
     pub fn set_layout_mode(&self, mode: DeviceLayout) {
         self.layout_mode.set(mode);
-        self.status_message.set(format!("已切换视图：{}", mode.label()));
+        self.status_message
+            .set(format!("已切换视图：{}", mode.label()));
         self.persist();
     }
 
@@ -267,7 +269,8 @@ impl AppStore {
         let next = self.play_mode.get_untracked().next();
         self.play_mode.set(next);
         self.queue.borrow_mut().set_mode(next);
-        self.status_message.set(format!("播放模式：{}", next.label()));
+        self.status_message
+            .set(format!("播放模式：{}", next.label()));
         self.persist();
     }
 
@@ -440,7 +443,8 @@ impl AppStore {
             return;
         };
 
-        self.folders.update(|list| list.retain(|f| f.id != media_id));
+        self.folders
+            .update(|list| list.retain(|f| f.id != media_id));
 
         if self.selected_folder_id.get_untracked() == Some(media_id) {
             self.selected_folder_id.set(None);
@@ -552,7 +556,9 @@ impl AppStore {
                 match poll {
                     Ok(Ok(QrPollStatus::Pending)) => {}
                     Ok(Ok(QrPollStatus::Scanned)) => {
-                        store.qr_status.set("已扫码，请在手机 B站上点击确认登录".into());
+                        store
+                            .qr_status
+                            .set("已扫码，请在手机 B站上点击确认登录".into());
                     }
                     Ok(Ok(QrPollStatus::Expired)) => {
                         store.qr_status.set("二维码已过期，请重新生成".into());
@@ -603,13 +609,15 @@ impl AppStore {
     /// Refreshes favorite folders created by the logged-in Bilibili user.
     pub fn refresh_account_and_folders(&self) {
         let Some(sess) = self.session.get_untracked() else {
-            self.status_message.set("请先登录 B站，或直接输入公开收藏夹 ID".into());
+            self.status_message
+                .set("请先登录 B站，或直接输入公开收藏夹 ID".into());
             return;
         };
 
         let store = self.clone();
         self.loading_folder.set(true);
-        self.status_message.set("正在同步我创建的收藏夹列表...".into());
+        self.status_message
+            .set("正在同步我创建的收藏夹列表...".into());
 
         spawn(async move {
             let client = store.client.clone();
@@ -649,7 +657,9 @@ impl AppStore {
                         .or_else(|| merged.first().map(|f| f.id));
 
                     store.folders.set(merged);
-                    store.status_message.set(format!("已同步 {count} 个我创建的收藏夹"));
+                    store
+                        .status_message
+                        .set(format!("已同步 {count} 个我创建的收藏夹"));
                     store.persist();
                     if let Some(fid) = first_id {
                         store.select_folder(fid);
@@ -743,7 +753,8 @@ impl AppStore {
     /// Expands a multi-part Bilibili video (e.g., singing stream cut / album) into all parts.
     pub fn expand_track_pages(&self, bvid: String, folder_id: u64) {
         let store = self.clone();
-        self.status_message.set(format!("正在展开多 P 合集 {bvid}..."));
+        self.status_message
+            .set(format!("正在展开多 P 合集 {bvid}..."));
 
         spawn(async move {
             let client = store.client.clone();
@@ -919,10 +930,9 @@ impl AppStore {
             let cache = store.cache.clone();
             let track_clone = track.clone();
 
-            let resolved = background(async move {
-                cache.ensure_track_playable(&client, &track_clone).await
-            })
-            .await;
+            let resolved =
+                background(async move { cache.ensure_track_playable(&client, &track_clone).await })
+                    .await;
 
             if store.play_generation.get() != play_gen {
                 return;
@@ -1014,9 +1024,7 @@ impl AppStore {
                         store.is_playing.set(false);
                         store.is_buffering.set(false);
                         set_media_playback_state(MediaSessionPlaybackState::Paused);
-                        store
-                            .status_message
-                            .set(format!("播放失败：{message}"));
+                        store.status_message.set(format!("播放失败：{message}"));
                         break;
                     }
                     Some(_) => {}
@@ -1033,7 +1041,8 @@ impl AppStore {
             return;
         }
         self.checking_update.set(true);
-        self.status_message.set("正在通过 nsh/updater 检查更新...".into());
+        self.status_message
+            .set("正在通过 nsh/updater 检查更新...".into());
         let lang = locale().as_str().to_owned();
         let store = self.clone();
         spawn(async move {
@@ -1047,7 +1056,8 @@ impl AppStore {
 
     pub fn open_releases_page(&self) {
         let _ = open_url(RELEASES_URL);
-        self.status_message.set("已打开 GitHub Releases 发布页".into());
+        self.status_message
+            .set("已打开 GitHub Releases 发布页".into());
     }
 
     pub fn clear_cache(&self) {
@@ -1092,7 +1102,11 @@ impl AppStore {
 
     pub fn cache_summary(&self) -> String {
         let stats = self.cache_stats.get();
-        format!("{} 首 · {}", stats.file_count, format_bytes(stats.total_bytes))
+        format!(
+            "{} 首 · {}",
+            stats.file_count,
+            format_bytes(stats.total_bytes)
+        )
     }
 
     pub fn is_track_cached(&self, track: &Track) -> bool {

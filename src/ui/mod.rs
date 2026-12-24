@@ -80,16 +80,18 @@ pub fn render_root(store: AppStore) -> impl IntoElement {
                         let s_mob = s_body.clone();
                         let r_car = r_body.clone();
                         let r_desk = r_body.clone();
-                        when(move || r_car() == DeviceLayout::Car, move || {
-                            render_car_layout(s_car.clone())
-                        })
+                        when(
+                            move || r_car() == DeviceLayout::Car,
+                            move || render_car_layout(s_car.clone()),
+                        )
                         .otherwise(move || {
                             let s_d = s_desk.clone();
                             let s_m = s_mob.clone();
                             let r_d = r_desk.clone();
-                            when(move || r_d() == DeviceLayout::Desktop, move || {
-                                render_desktop_layout(s_d.clone())
-                            })
+                            when(
+                                move || r_d() == DeviceLayout::Desktop,
+                                move || render_desktop_layout(s_d.clone()),
+                            )
                             .otherwise(move || render_mobile_layout(s_m.clone()))
                         })
                     }),

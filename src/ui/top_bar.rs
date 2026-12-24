@@ -70,8 +70,20 @@ pub(super) fn render_top_bar(
                 .overflow_hidden()
                 .child(
                     view()
-                        .w(move || px(if r_icon_w() == DeviceLayout::Car { 46.0 } else { 36.0 }))
-                        .h(move || px(if r_icon_h() == DeviceLayout::Car { 46.0 } else { 36.0 }))
+                        .w(move || {
+                            px(if r_icon_w() == DeviceLayout::Car {
+                                46.0
+                            } else {
+                                36.0
+                            })
+                        })
+                        .h(move || {
+                            px(if r_icon_h() == DeviceLayout::Car {
+                                46.0
+                            } else {
+                                36.0
+                            })
+                        })
                         .flex_shrink_0()
                         .rounded(px(10.0))
                         .bg(secondary_container())
@@ -144,12 +156,15 @@ pub(super) fn render_top_bar(
                                         ),
                                 ),
                         )
-                        .child(when(move || r_sub() != DeviceLayout::Car, move || {
-                            text(move || s_status.status_message.get())
-                                .text_size(px(12.0))
-                                .text_color(on_surface_variant())
-                                .truncate()
-                        })),
+                        .child(when(
+                            move || r_sub() != DeviceLayout::Car,
+                            move || {
+                                text(move || s_status.status_message.get())
+                                    .text_size(px(12.0))
+                                    .text_color(on_surface_variant())
+                                    .truncate()
+                            },
+                        )),
                 ),
         )
         .child(
@@ -163,9 +178,27 @@ pub(super) fn render_top_bar(
                         .flex_row()
                         .items_center()
                         .gap(px(6.0))
-                        .px(move || px(if r_mode_px() == DeviceLayout::Car { 18.0 } else { 12.0 }))
-                        .py(move || px(if r_mode_py() == DeviceLayout::Car { 14.0 } else { 8.0 }))
-                        .rounded(move || px(if r_mode_rad() == DeviceLayout::Car { 12.0 } else { 10.0 }))
+                        .px(move || {
+                            px(if r_mode_px() == DeviceLayout::Car {
+                                18.0
+                            } else {
+                                12.0
+                            })
+                        })
+                        .py(move || {
+                            px(if r_mode_py() == DeviceLayout::Car {
+                                14.0
+                            } else {
+                                8.0
+                            })
+                        })
+                        .rounded(move || {
+                            px(if r_mode_rad() == DeviceLayout::Car {
+                                12.0
+                            } else {
+                                10.0
+                            })
+                        })
                         .bg(bg_surface_high())
                         .border_1()
                         .border_color(outline_variant())
@@ -181,7 +214,11 @@ pub(super) fn render_top_bar(
                         .child(
                             text(move || format!("视图:{}", s_mode_lbl.layout_mode.get().label()))
                                 .text_size(move || {
-                                    px(if r_mode_sz() == DeviceLayout::Car { 15.0 } else { 13.0 })
+                                    px(if r_mode_sz() == DeviceLayout::Car {
+                                        15.0
+                                    } else {
+                                        13.0
+                                    })
                                 })
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(on_surface()),
@@ -192,8 +229,20 @@ pub(super) fn render_top_bar(
                         .flex_row()
                         .items_center()
                         .gap(px(6.0))
-                        .px(move || px(if r_acct_px() == DeviceLayout::Car { 18.0 } else { 12.0 }))
-                        .py(move || px(if r_acct_py() == DeviceLayout::Car { 14.0 } else { 8.0 }))
+                        .px(move || {
+                            px(if r_acct_px() == DeviceLayout::Car {
+                                18.0
+                            } else {
+                                12.0
+                            })
+                        })
+                        .py(move || {
+                            px(if r_acct_py() == DeviceLayout::Car {
+                                14.0
+                            } else {
+                                8.0
+                            })
+                        })
                         .rounded_full()
                         .bg(secondary_container())
                         .border_1()
@@ -225,7 +274,11 @@ pub(super) fn render_top_bar(
                                 }
                             })
                             .text_size(move || {
-                                px(if r_acct_sz() == DeviceLayout::Car { 15.0 } else { 13.0 })
+                                px(if r_acct_sz() == DeviceLayout::Car {
+                                    15.0
+                                } else {
+                                    13.0
+                                })
                             })
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(on_surface()),

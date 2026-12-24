@@ -80,7 +80,9 @@ mod tests {
     #[test]
     fn extracts_key_from_nav_urls() {
         assert_eq!(
-            extract_key_from_url("https://i0.hdslb.com/bfs/wbi/7cd084941338484aae1ad9425b84077c.png"),
+            extract_key_from_url(
+                "https://i0.hdslb.com/bfs/wbi/7cd084941338484aae1ad9425b84077c.png"
+            ),
             "7cd084941338484aae1ad9425b84077c"
         );
     }

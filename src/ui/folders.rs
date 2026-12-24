@@ -49,11 +49,9 @@ pub(super) fn render_folder_import_box(store: AppStore) -> impl IntoElement {
                         .on_change(move |v: &str| s_chg.folder_input.set(v.to_owned()))
                         .on_submit(move |_: &str| s_sub.import_folder_from_input()),
                 )
-                .child(primary_pill_btn(
-                    "导入",
-                    None,
-                    move || s_btn.import_folder_from_input(),
-                )),
+                .child(primary_pill_btn("导入", None, move || {
+                    s_btn.import_folder_from_input()
+                })),
         )
 }
 
@@ -63,17 +61,22 @@ pub(super) fn render_folder_list(store: AppStore) -> impl IntoElement {
     let s_row = store.clone();
 
     view().flex_col().gap(px(4.0)).child(
-        when(move || s_empty.folders.get().is_empty(), move || {
-            view()
-                .p_3()
-                .rounded(px(10.0))
-                .bg(bg_surface_container())
-                .child(
-                    text("暂无收藏夹：可登录 B站自动同步我创建的收藏夹，或在上方粘贴公开收藏夹 ID。")
-                        .text_size(px(12.0))
-                        .text_color(on_surface_variant()),
+        when(
+            move || s_empty.folders.get().is_empty(),
+            move || {
+                view()
+                    .p_3()
+                    .rounded(px(10.0))
+                    .bg(bg_surface_container())
+                    .child(
+                    text(
+                        "暂无收藏夹：可登录 B站自动同步我创建的收藏夹，或在上方粘贴公开收藏夹 ID。",
+                    )
+                    .text_size(px(12.0))
+                    .text_color(on_surface_variant()),
                 )
-        })
+            },
+        )
         .otherwise(move || {
             let s_i = s_items.clone();
             let s_r = s_row.clone();
@@ -206,11 +209,14 @@ pub(super) fn render_horizontal_folder_pills(store: AppStore, driving: bool) -> 
             .flex_row()
             .items_center()
             .gap(px(if driving { 12.0 } else { 8.0 }))
-            .child(when(move || s_empty.folders.get().is_empty(), move || {
-                text("暂无收藏夹 · 点击右上角登录或导入")
-                    .text_size(px(if driving { 16.0 } else { 13.0 }))
-                    .text_color(on_surface_variant())
-            }))
+            .child(when(
+                move || s_empty.folders.get().is_empty(),
+                move || {
+                    text("暂无收藏夹 · 点击右上角登录或导入")
+                        .text_size(px(if driving { 16.0 } else { 13.0 }))
+                        .text_color(on_surface_variant())
+                },
+            ))
             .child(each(
                 move || s_list.folders.get(),
                 |f: &FavFolder| f.id,
