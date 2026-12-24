@@ -116,7 +116,7 @@ pub(super) fn render_top_bar(
                                 .child(
                                     text(move || match r_brand() {
                                         DeviceLayout::Car => "海豹06EV 车机",
-                                        _ => "APM 收藏夹播放器",
+                                        _ => "鱼骨头播放器",
                                     })
                                     .text_size(move || {
                                         px(match r_brand_sz() {

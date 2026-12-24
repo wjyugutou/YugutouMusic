@@ -1,4 +1,4 @@
-//! APM 收藏夹播放器 — Adaptive cross-platform UI matching Stitch design `9245064771937931982`.
+//! 鱼骨头播放器 — Adaptive cross-platform UI matching Stitch design `9245064771937931982`.
 //!
 //! Two responsive shells across three density tiers:
 //! 1. Widescreen Dual-Column Shell:

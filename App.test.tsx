@@ -3,7 +3,7 @@ import { expect, open, test } from "nsh/test";
 test("verifies 3-device layouts and account settings without demo playlist button", async () => {
   const app = await open(".");
   const initialTexts = app.texts().join("\n");
-  expect(initialTexts).toContain("APM 收藏夹播放器");
+  expect(initialTexts).toContain("鱼骨头播放器");
   expect(initialTexts).not.toContain("示例歌单");
 
   // Cycle layout: Auto -> Car cockpit mode (BYD Seal 06 EV 12.8" DiLink 100)
@@ -25,5 +25,5 @@ test("verifies 3-device layouts and account settings without demo playlist butto
   expect(settingsTexts).toContain("离线缓存与多端同步");
   expect(settingsTexts).toContain("应用更新（nsh/updater）");
   await app.press("返回播放器");
-  expect(app.texts().join("\n")).toContain("APM 收藏夹播放器");
+  expect(app.texts().join("\n")).toContain("鱼骨头播放器");
 });

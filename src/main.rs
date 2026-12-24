@@ -19,7 +19,7 @@ fn main() -> impl std::process::Termination {
     platform::run_app(
         platform::AppSource::Rust(platform::Root::of::<apm_rust::App>()),
         platform::AppOptions {
-            title: "APM 收藏夹播放器".to_owned(),
+            title: "鱼骨头播放器".to_owned(),
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             app_id: "com.apm.music".to_owned(),
             size: (1080, 720),

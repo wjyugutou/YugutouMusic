@@ -23,7 +23,7 @@ pub fn App() -> impl IntoElement {
     let store = store::AppStore::init();
     app_window()
         .id("main")
-        .title("APM 收藏夹播放器")
+        .title("鱼骨头播放器")
         .default_size(Size::new(px(1280.0), px(800.0)))
         .content(move || ui::render_root(store.clone()))
 }
