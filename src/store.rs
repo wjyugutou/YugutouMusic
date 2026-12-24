@@ -4,9 +4,9 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use apm_core::{
-    AudioCache, BiliClient, BiliSession, CacheStats, DeviceLayout, FavFolder, FolderSource,
-    PersistedState, PlayMode, PlayQueue, QrCodeSession, QrPollStatus, Track, format_bytes,
-    parse_fav_media_id,
+    AudioCache, BiliClient, BiliSession, CacheStats, DeviceLayout, FavFolder, FolderSource, Lyrics,
+    LyricsCache, LyricsService, PersistedState, PlayMode, PlayQueue, QrCodeSession, QrPollStatus,
+    Track, format_bytes, parse_fav_media_id,
 };
 use nsh_core::audio::{AudioEvent, PlayerSettings};
 use nsh_core::prelude::*;
@@ -33,6 +33,16 @@ impl MobileTab {
             Self::Account => "账号",
         }
     }
+}
+
+/// Loading lifecycle state for the currently playing track's lyrics.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LyricsState {
+    Idle,
+    Loading,
+    Ready,
+    NotFound,
+    Error(String),
 }
 
 /// Central reactive store connecting `apm-core` (Bilibili API, WBI, audio cache, queue)
@@ -64,7 +74,10 @@ pub struct AppStore {
     pub is_playing: Signal<bool>,
     pub is_buffering: Signal<bool>,
     pub position_secs: Signal<u64>,
+    pub position_ms: Signal<u64>,
     pub duration_secs: Signal<u64>,
+    pub lyrics: Signal<Option<Lyrics>>,
+    pub lyrics_state: Signal<LyricsState>,
     pub volume: Signal<f32>,
     pub quality_label: Signal<String>,
     pub clean_titles: Signal<bool>,
@@ -76,9 +89,11 @@ pub struct AppStore {
 
     client: BiliClient,
     cache: AudioCache,
+    lyrics_service: LyricsService,
     queue: Rc<RefCell<PlayQueue>>,
     active_player: Rc<RefCell<Option<AudioPlayer>>>,
     playback_task: Rc<RefCell<Option<Spawned<()>>>>,
+    lyrics_task: Rc<RefCell<Option<Spawned<()>>>>,
     qr_poll_task: Rc<RefCell<Option<Spawned<()>>>>,
     play_generation: Rc<Cell<u64>>,
 }
@@ -89,10 +104,9 @@ impl AppStore {
             .and_then(|raw| PersistedState::from_json(&raw).ok())
             .unwrap_or_default();
 
-        let cache_dir = data_dir()
-            .unwrap_or_else(|| PathBuf::from(".apm-cache"))
-            .join("audio_cache");
-        let cache = AudioCache::new(cache_dir);
+        let base_dir = data_dir().unwrap_or_else(|| PathBuf::from(".apm-cache"));
+        let cache = AudioCache::new(base_dir.join("audio_cache"));
+        let lyrics_service = LyricsService::new(LyricsCache::new(base_dir.join("lyrics_cache")));
         let cache_stats_val = cache.stats();
 
         let client = BiliClient::new(persisted.session.clone());
@@ -123,7 +137,10 @@ impl AppStore {
             is_playing: signal(false),
             is_buffering: signal(false),
             position_secs: signal(0),
+            position_ms: signal(0),
             duration_secs: signal(0),
+            lyrics: signal(None),
+            lyrics_state: signal(LyricsState::Idle),
             volume: signal(persisted.volume.clamp(0.0, 1.0)),
             quality_label: signal(String::new()),
             clean_titles: signal(persisted.clean_titles),
@@ -134,9 +151,11 @@ impl AppStore {
             cache_stats: signal(cache_stats_val),
             client,
             cache,
+            lyrics_service,
             queue: Rc::new(RefCell::new(queue)),
             active_player: Rc::new(RefCell::new(None)),
             playback_task: Rc::new(RefCell::new(None)),
+            lyrics_task: Rc::new(RefCell::new(None)),
             qr_poll_task: Rc::new(RefCell::new(None)),
             play_generation: Rc::new(Cell::new(0)),
         };
@@ -285,17 +304,107 @@ impl AppStore {
     }
 
     pub fn seek_to(&self, target_secs: u64) {
-        let dur = self.duration_secs.get_untracked();
-        let target = if dur > 0 {
-            target_secs.min(dur)
+        self.seek_to_ms(target_secs.saturating_mul(1000));
+    }
+
+    pub fn seek_to_ms(&self, target_ms: u64) {
+        let dur_ms = self.duration_secs.get_untracked().saturating_mul(1000);
+        let target = if dur_ms > 0 {
+            target_ms.min(dur_ms)
         } else {
-            target_secs
+            target_ms
         };
         self.scrub_preview_secs.set(None);
-        self.position_secs.set(target);
+        self.position_ms.set(target);
+        self.position_secs.set(target / 1000);
         if let Some(player) = self.active_player.borrow().as_ref() {
-            player.seek(Duration::from_secs(target));
+            player.seek(Duration::from_millis(target));
         }
+    }
+
+    /// Returns the currently active synced lyric line index based on `position_ms`.
+    pub fn current_lyric_index(&self) -> Option<usize> {
+        let lyrics = self.lyrics.get()?;
+        lyrics.line_index_at(self.position_ms.get())
+    }
+
+    /// Seeks playback to the timestamp of lyric line `idx` (accounting for `offset_ms`).
+    pub fn seek_to_lyric(&self, idx: usize) {
+        let Some(lyrics) = self.lyrics.get_untracked() else {
+            return;
+        };
+        if !lyrics.synced {
+            return;
+        }
+        let Some(line) = lyrics.lines.get(idx) else {
+            return;
+        };
+        let target_ms = (i128::from(line.start_ms) - i128::from(lyrics.offset_ms)).max(0) as u64;
+        self.seek_to_ms(target_ms);
+    }
+
+    /// Forces a fresh remote lyrics lookup for the current track, bypassing local cache.
+    pub fn refresh_lyrics(&self) {
+        let Some(track_id) = self.current_track_id.get_untracked() else {
+            return;
+        };
+        let Some(track) = self
+            .tracks
+            .get_untracked()
+            .into_iter()
+            .find(|t| t.id == track_id)
+        else {
+            return;
+        };
+        let play_gen = self.play_generation.get();
+        self.load_lyrics(track, play_gen, true);
+    }
+
+    fn load_lyrics(&self, track: Track, play_gen: u64, force_refresh: bool) {
+        if let Some(prev) = self.lyrics_task.borrow_mut().take() {
+            prev.cancel();
+        }
+        self.lyrics.set(None);
+        self.lyrics_state.set(LyricsState::Loading);
+
+        let store = self.clone();
+        let task = spawn(async move {
+            let client = store.client.clone();
+            let service = store.lyrics_service.clone();
+            let res = background(async move {
+                if force_refresh {
+                    service.refresh(&client, &track).await
+                } else {
+                    service.resolve(&client, &track).await
+                }
+            })
+            .await;
+
+            if store.play_generation.get() != play_gen {
+                return;
+            }
+
+            match res {
+                Ok(Ok(Some(lyrics))) => {
+                    store.lyrics.set(Some(lyrics));
+                    store.lyrics_state.set(LyricsState::Ready);
+                }
+                Ok(Ok(None)) => {
+                    store.lyrics.set(None);
+                    store.lyrics_state.set(LyricsState::NotFound);
+                }
+                Ok(Err(err)) => {
+                    store.lyrics.set(None);
+                    store.lyrics_state.set(LyricsState::Error(err.to_string()));
+                }
+                Err(err) => {
+                    store.lyrics.set(None);
+                    store.lyrics_state.set(LyricsState::Error(err.to_string()));
+                }
+            }
+        });
+
+        *self.lyrics_task.borrow_mut() = Some(task);
     }
 
     pub fn seek_relative(&self, delta_secs: i64) {
@@ -732,12 +841,18 @@ impl AppStore {
         if let Some(task) = self.playback_task.borrow_mut().take() {
             task.cancel();
         }
+        if let Some(task) = self.lyrics_task.borrow_mut().take() {
+            task.cancel();
+        }
         if let Some(player) = self.active_player.borrow_mut().take() {
             player.close();
         }
         self.is_playing.set(false);
         self.is_buffering.set(false);
         self.position_secs.set(0);
+        self.position_ms.set(0);
+        self.lyrics.set(None);
+        self.lyrics_state.set(LyricsState::Idle);
         set_media_playback_state(MediaSessionPlaybackState::None);
     }
 
@@ -761,10 +876,14 @@ impl AppStore {
 
         self.current_track_id.set(Some(track.id.clone()));
         self.position_secs.set(0);
+        self.position_ms.set(0);
         self.duration_secs.set(track.duration_secs);
         self.is_buffering.set(true);
         self.status_message
             .set(format!("正在准备音频：{display_name}..."));
+
+        // Fetch lyrics in parallel with audio download; guarded by `play_gen`.
+        self.load_lyrics(track.clone(), play_gen, false);
 
         set_media_metadata(
             MediaMetadata::new(display_name.clone())
@@ -857,6 +976,7 @@ impl AppStore {
                         set_media_playback_state(MediaSessionPlaybackState::Paused);
                     }
                     Some(AudioEvent::Progress { position, duration }) => {
+                        store.position_ms.set(position.as_millis() as u64);
                         store.position_secs.set(position.as_secs());
                         if let Some(d) = duration {
                             store.duration_secs.set(d.as_secs());
@@ -911,13 +1031,17 @@ impl AppStore {
     }
 
     pub fn clear_cache(&self) {
-        match self.cache.clear() {
-            Ok(removed) => {
-                self.cache_stats.set(self.cache.stats());
-                self.status_message
-                    .set(format!("已清理 {removed} 个本地缓存音频文件"));
+        let audio_res = self.cache.clear();
+        let lyrics_res = self.lyrics_service.clear_cache();
+        self.cache_stats.set(self.cache.stats());
+
+        match (audio_res, lyrics_res) {
+            (Ok(audio_removed), Ok(lyrics_removed)) => {
+                self.status_message.set(format!(
+                    "已清理 {audio_removed} 个音频缓存与 {lyrics_removed} 个歌词缓存"
+                ));
             }
-            Err(err) => {
+            (Err(err), _) | (_, Err(err)) => {
                 self.status_message.set(format!("清理缓存失败：{err}"));
             }
         }

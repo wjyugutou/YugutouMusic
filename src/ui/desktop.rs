@@ -13,7 +13,7 @@ use crate::theme_tokens::{
     primary, primary_hsla, secondary_container, secondary_container_hover, tertiary_hsla,
 };
 
-use super::components::{icon_btn, progress_slider, volume_slider};
+use super::components::{LyricsVariant, icon_btn, lyrics_view, progress_slider, volume_slider};
 use super::folders::{render_folder_import_box, render_folder_list};
 use super::play_mode_icon;
 use super::tracks::{render_track_list, render_tracks_toolbar};
@@ -71,11 +71,7 @@ pub(super) fn render_desktop_layout(store: AppStore) -> impl IntoElement {
                                             .text_color(on_surface_variant()),
                                         ),
                                 )
-                                .child(
-                                    scroll()
-                                        .flex_1()
-                                        .child(render_folder_list(store.clone())),
-                                ),
+                                .child(scroll().flex_1().child(render_folder_list(store.clone()))),
                         )
                         .child(
                             // Pinned offline cache card
@@ -189,7 +185,6 @@ fn render_desktop_lyrics_drawer(store: AppStore) -> impl IntoElement {
     let s_cover = store.clone();
     let s_title = store.clone();
     let s_artist = store.clone();
-    let s_bvid = store.clone();
     let s_qual = store.clone();
 
     view()
@@ -230,10 +225,7 @@ fn render_desktop_lyrics_drawer(store: AppStore) -> impl IntoElement {
                         .justify_center()
                         .cursor_pointer()
                         .transition()
-                        .hover(|s| {
-                            s.bg(bg_surface_high_hover())
-                                .border_color(outline_hover())
-                        })
+                        .hover(|s| s.bg(bg_surface_high_hover()).border_color(outline_hover()))
                         .active(|s| s.opacity(0.6))
                         .on_press(move || s_close.show_lyrics_drawer.set(false))
                         .child(icon(Icon::Close, 18.0, on_surface_variant_hsla())),
@@ -251,12 +243,7 @@ fn render_desktop_lyrics_drawer(store: AppStore) -> impl IntoElement {
                 .border_1()
                 .border_color(outline_variant())
                 .child(cover_art_reactive(
-                    move || {
-                        s_cover
-                            .current_track()
-                            .map(|t| t.cover)
-                            .unwrap_or_default()
-                    },
+                    move || s_cover.current_track().map(|t| t.cover).unwrap_or_default(),
                     48.0,
                     8.0,
                     None,
@@ -295,40 +282,7 @@ fn render_desktop_lyrics_drawer(store: AppStore) -> impl IntoElement {
                         ),
                 ),
         )
-        .child(
-            // Honest empty lyrics placeholder matching Stitch drawer typography
-            view()
-                .flex_1()
-                .flex_col()
-                .justify_center()
-                .items_center()
-                .gap_3()
-                .px_3()
-                .py_6()
-                .rounded(px(12.0))
-                .bg(bg_surface_container())
-                .border_1()
-                .border_color(outline_variant())
-                .child(icon(Icon::Lyrics, 32.0, primary_hsla()))
-                .child(
-                    text(move || {
-                        if let Some(t) = s_bvid.current_track() {
-                            format!("{} 暂无同步歌词", t.bvid)
-                        } else {
-                            "选择歌曲开始播放".into()
-                        }
-                    })
-                    .text_size(px(14.0))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .tabular_nums()
-                    .text_color(primary()),
-                )
-                .child(
-                    text("当前曲目尚未加载字幕或 LRC 歌词，音频将通过本地缓存低延迟播放。")
-                        .text_size(px(12.0))
-                        .text_color(on_surface_variant()),
-                ),
-        )
+        .child(lyrics_view(store, LyricsVariant::Drawer))
 }
 
 fn render_desktop_player_bar(store: AppStore) -> impl IntoElement {
@@ -408,12 +362,7 @@ fn render_desktop_player_bar(store: AppStore) -> impl IntoElement {
                         .active(|s| s.opacity(0.75))
                         .on_press(move || s_open_lyr.show_lyrics_drawer.set(true))
                         .child(cover_art_reactive(
-                            move || {
-                                s_cover
-                                    .current_track()
-                                    .map(|t| t.cover)
-                                    .unwrap_or_default()
-                            },
+                            move || s_cover.current_track().map(|t| t.cover).unwrap_or_default(),
                             44.0,
                             6.0,
                             None,
@@ -625,7 +574,10 @@ fn render_desktop_player_bar(store: AppStore) -> impl IntoElement {
                                 .child(volume_slider(store.clone()))
                                 .child(
                                     text(move || {
-                                        format!("{}%", (s_vol_lbl.volume.get() * 100.0).round() as u32)
+                                        format!(
+                                            "{}%",
+                                            (s_vol_lbl.volume.get() * 100.0).round() as u32
+                                        )
                                     })
                                     .w(px(36.0))
                                     .text_size(px(12.0))

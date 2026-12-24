@@ -13,8 +13,10 @@ use crate::theme_tokens::{
     secondary_container, secondary_container_hover,
 };
 
-use super::components::{icon_btn, progress_slider};
-use super::folders::{render_folder_import_box, render_folder_list, render_horizontal_folder_pills};
+use super::components::{LyricsVariant, icon_btn, lyrics_view, progress_slider};
+use super::folders::{
+    render_folder_import_box, render_folder_list, render_horizontal_folder_pills,
+};
 use super::play_mode_icon;
 use super::tracks::{render_track_list, render_tracks_toolbar};
 
@@ -49,15 +51,18 @@ pub(super) fn render_mobile_layout(store: AppStore) -> impl IntoElement {
                 ),
         )
         .child(
-            when(move || s_tab.mobile_tab.get() == MobileTab::Favorites, move || {
-                view()
-                    .flex_1()
-                    .flex_col()
-                    .p_4()
-                    .gap_4()
-                    .child(render_folder_import_box(s_fav.clone()))
-                    .child(scroll().flex_1().child(render_folder_list(s_fav.clone())))
-            })
+            when(
+                move || s_tab.mobile_tab.get() == MobileTab::Favorites,
+                move || {
+                    view()
+                        .flex_1()
+                        .flex_col()
+                        .p_4()
+                        .gap_4()
+                        .child(render_folder_import_box(s_fav.clone()))
+                        .child(scroll().flex_1().child(render_folder_list(s_fav.clone())))
+                },
+            )
             .otherwise(move || {
                 let st = s_tab_tracks.clone();
                 let s_list = s_trk.clone();
@@ -171,12 +176,7 @@ fn render_mobile_mini_player(store: AppStore) -> impl IntoElement {
                         .active(|s| s.opacity(0.8))
                         .on_press(move || s_open.show_mobile_sheet.set(true))
                         .child(cover_art_reactive(
-                            move || {
-                                s_cover
-                                    .current_track()
-                                    .map(|t| t.cover)
-                                    .unwrap_or_default()
-                            },
+                            move || s_cover.current_track().map(|t| t.cover).unwrap_or_default(),
                             44.0,
                             8.0,
                             None,
@@ -341,80 +341,56 @@ fn render_mobile_player_content(store: AppStore, show_collapse: bool) -> impl In
                 ),
         )
         .child(
-            when(move || !s_lyr_vis.show_mobile_lyrics.get(), move || {
-                let s_c = s_cover.clone();
-                let s_t = s_title.clone();
-                let s_a = s_artist.clone();
-                view()
-                    .flex_1()
-                    .flex_col()
-                    .items_center()
-                    .justify_center()
-                    .gap(px(20.0))
-                    .child(cover_art_reactive(
-                        move || s_c.current_track().map(|t| t.cover).unwrap_or_default(),
-                        240.0,
-                        20.0,
-                        None,
-                    ))
-                    .child(
-                        view()
-                            .flex_col()
-                            .items_center()
-                            .gap(px(6.0))
-                            .max_w_full()
-                            .child(
-                                text(move || {
-                                    let clean = s_t.clean_titles.get();
-                                    s_t.current_track()
-                                        .map(|t| t.display_title(clean).to_owned())
-                                        .unwrap_or_else(|| "尚未播放".into())
-                                })
-                                .text_size(px(24.0))
-                                .font_weight(FontWeight::BOLD)
-                                .text_color(on_surface())
-                                .truncate(),
-                            )
-                            .child(
-                                text(move || {
-                                    s_a.current_track()
-                                        .map(|t| t.artist)
-                                        .unwrap_or_else(|| "从歌单中选择歌曲".into())
-                                })
-                                .text_size(px(14.0))
-                                .text_color(on_surface_variant())
-                                .truncate(),
-                            ),
-                    )
-            })
-            .otherwise(move || {
-                let st = s_lt.clone();
-                view()
-                    .flex_1()
-                    .flex_col()
-                    .items_center()
-                    .justify_center()
-                    .gap(px(14.0))
-                    .px_4()
-                    .child(icon(Icon::Lyrics, 36.0, primary_hsla()))
-                    .child(
-                        text(move || {
-                            let clean = st.clean_titles.get();
-                            st.current_track()
-                                .map(|t| t.display_title(clean).to_owned())
-                                .unwrap_or_else(|| "暂无歌曲".into())
-                        })
-                        .text_size(px(20.0))
-                        .font_weight(FontWeight::BOLD)
-                        .text_color(primary())
-                        .truncate(),
-                    )
-                    .child(
-                        text("当前曲目暂无同步歌词")
-                            .text_size(px(14.0))
-                            .text_color(on_surface_variant()),
-                    )
-            }),
+            when(
+                move || !s_lyr_vis.show_mobile_lyrics.get(),
+                move || {
+                    let s_c = s_cover.clone();
+                    let s_t = s_title.clone();
+                    let s_a = s_artist.clone();
+                    view()
+                        .flex_1()
+                        .flex_col()
+                        .items_center()
+                        .justify_center()
+                        .gap(px(20.0))
+                        .child(cover_art_reactive(
+                            move || s_c.current_track().map(|t| t.cover).unwrap_or_default(),
+                            240.0,
+                            20.0,
+                            None,
+                        ))
+                        .child(
+                            view()
+                                .flex_col()
+                                .items_center()
+                                .gap(px(6.0))
+                                .max_w_full()
+                                .child(
+                                    text(move || {
+                                        let clean = s_t.clean_titles.get();
+                                        s_t.current_track()
+                                            .map(|t| t.display_title(clean).to_owned())
+                                            .unwrap_or_else(|| "尚未播放".into())
+                                    })
+                                    .text_size(px(24.0))
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(on_surface())
+                                    .truncate(),
+                                )
+                                .child(
+                                    text(move || {
+                                        s_a.current_track()
+                                            .map(|t| t.artist)
+                                            .unwrap_or_else(|| "从歌单中选择歌曲".into())
+                                    })
+                                    .text_size(px(14.0))
+                                    .text_color(on_surface_variant())
+                                    .truncate(),
+                                ),
+                        )
+                },
+            )
+            .otherwise(move || lyrics_view(s_lt.clone(), LyricsVariant::Mobile)),
         )
         .child(
             view()

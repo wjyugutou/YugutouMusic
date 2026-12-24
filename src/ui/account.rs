@@ -203,7 +203,7 @@ pub(super) fn render_account_panel(store: AppStore) -> impl IntoElement {
                             .flex_wrap()
                             .gap_2()
                             .child(secondary_pill_btn(
-                                move || "清理本地音频缓存".into(),
+                                move || "清理本地缓存（含歌词）".into(),
                                 move || s_cache_clr.clear_cache(),
                             ))
                             .child(secondary_pill_btn(

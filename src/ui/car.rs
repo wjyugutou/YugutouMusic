@@ -12,7 +12,7 @@ use crate::theme_tokens::{
     on_surface_variant, outline_variant, primary, primary_hover, primary_hsla,
 };
 
-use super::components::progress_slider;
+use super::components::{LyricsVariant, lyrics_view, progress_slider};
 use super::folders::render_horizontal_folder_pills;
 use super::tracks::render_track_list;
 
@@ -156,34 +156,7 @@ pub(super) fn render_car_layout(store: AppStore) -> impl IntoElement {
                                 )
                         },
                     )
-                    .otherwise(move || {
-                        let s_lt = s_lyrics_title.clone();
-                        view()
-                            .flex_1()
-                            .flex_col()
-                            .items_center()
-                            .justify_center()
-                            .gap(px(14.0))
-                            .px_4()
-                            .child(icon(Icon::Lyrics, 42.0, primary_hsla()))
-                            .child(
-                                text(move || {
-                                    let clean = s_lt.clean_titles.get();
-                                    s_lt.current_track()
-                                        .map(|t| t.display_title(clean).to_owned())
-                                        .unwrap_or_else(|| "暂无正在播放曲目".into())
-                                })
-                                .text_size(px(24.0))
-                                .font_weight(FontWeight::BOLD)
-                                .text_color(primary())
-                                .truncate(),
-                            )
-                            .child(
-                                text("驾驶安全提示：当前曲目暂无同步歌词")
-                                    .text_size(px(17.0))
-                                    .text_color(on_surface_variant()),
-                            )
-                    }),
+                    .otherwise(move || lyrics_view(s_lyrics_title.clone(), LyricsVariant::Driving)),
                 )
                 .child(
                     // Thick draggable car scrubber
