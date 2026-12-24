@@ -13,7 +13,7 @@ use nsh_core::prelude::*;
 use nsh_core::runtime::{UpdatePromptOptions, prompt_for_update};
 use nsh_core::storage::Storage;
 
-const STORAGE_KEY: &str = "apm_rust_state_v1";
+const STORAGE_KEY: &str = "yugutou_music_state_v1";
 pub const RELEASES_URL: &str = "https://github.com/wjyugutou/YugutouMusic/releases";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -86,6 +86,7 @@ pub struct AppStore {
     pub status_message: Signal<String>,
     pub cache_stats: Signal<CacheStats>,
 
+    app_owner: Owner,
     client: BiliClient,
     cache: AudioCache,
     lyrics_service: LyricsService,
@@ -147,6 +148,7 @@ impl AppStore {
             checking_update: signal(false),
             status_message: signal("就绪 · 可登录 B站同步收藏夹，或直接输入公开收藏夹 ID".into()),
             cache_stats: signal(cache_stats_val),
+            app_owner: Owner::current(),
             client,
             cache,
             lyrics_service,
@@ -181,6 +183,12 @@ impl AppStore {
         ));
 
         store
+    }
+
+    /// Spawns a store-scoped async task under the root `App` owner so closing
+    /// transient views (e.g. account panel or favorites tab) never cancels it.
+    fn spawn_store<T: 'static>(&self, future: impl Future<Output = T> + 'static) -> Spawned<T> {
+        self.app_owner.run(|| spawn(future))
     }
 
     fn install_media_session_handlers(&self) {
@@ -383,7 +391,7 @@ impl AppStore {
         self.lyrics_state.set(LyricsState::Loading);
 
         let store = self.clone();
-        let task = spawn(async move {
+        let task = self.spawn_store(async move {
             let client = store.client.clone();
             let service = store.lyrics_service.clone();
             let res = background(async move {
@@ -483,7 +491,7 @@ impl AppStore {
             return;
         };
         let store = self.clone();
-        spawn(async move {
+        self.spawn_store(async move {
             Self::launch_bilibili_app_for_qr(&store, &qr).await;
         });
     }
@@ -519,7 +527,7 @@ impl AppStore {
             "正在向 B站申请登录二维码...".into()
         });
 
-        let task = spawn(async move {
+        let task = self.spawn_store(async move {
             let client = store.client.clone();
             let generated = background(async move { client.qr_generate().await }).await;
             let qr = match generated {
@@ -596,7 +604,7 @@ impl AppStore {
         self.folders
             .update(|list| list.retain(|f| f.source == FolderSource::Imported));
         let client = self.client.clone();
-        spawn(async move {
+        self.spawn_store(async move {
             let _ = background(async move {
                 client.set_session(None).await;
             })
@@ -619,7 +627,7 @@ impl AppStore {
         self.status_message
             .set("正在同步我创建的收藏夹列表...".into());
 
-        spawn(async move {
+        self.spawn_store(async move {
             let client = store.client.clone();
             let res = background(async move {
                 let mut mid = sess.mid;
@@ -702,7 +710,7 @@ impl AppStore {
         self.status_message
             .set(format!("正在拉取收藏夹 {media_id} 的歌曲..."));
 
-        spawn(async move {
+        self.spawn_store(async move {
             let client = store.client.clone();
             let res =
                 background(async move { client.fetch_folder_tracks(media_id, 10).await }).await;
@@ -756,7 +764,7 @@ impl AppStore {
         self.status_message
             .set(format!("正在展开多 P 合集 {bvid}..."));
 
-        spawn(async move {
+        self.spawn_store(async move {
             let client = store.client.clone();
             let bvid_clone = bvid.clone();
             let res =
@@ -925,7 +933,7 @@ impl AppStore {
         self.persist();
 
         let store = self.clone();
-        let task = spawn(async move {
+        let task = self.spawn_store(async move {
             let client = store.client.clone();
             let cache = store.cache.clone();
             let track_clone = track.clone();
@@ -1045,7 +1053,7 @@ impl AppStore {
             .set("正在通过 nsh/updater 检查更新...".into());
         let lang = locale().as_str().to_owned();
         let store = self.clone();
-        spawn(async move {
+        self.spawn_store(async move {
             prompt_for_update(UpdatePromptOptions::default().locale(lang)).await;
             store.checking_update.set(false);
             store

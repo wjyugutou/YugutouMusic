@@ -9,8 +9,8 @@ use crate::store::AppStore;
 use crate::theme_tokens::{
     Density, bg_surface_high, bg_surface_high_hover, bg_surface_highest, bg_surface_hover,
     bg_surface_low, cover_art_reactive, on_surface, on_surface_variant, on_surface_variant_hsla,
-    outline_hover, outline_variant, primary, primary_hover, primary_hsla, secondary_container,
-    secondary_container_hover,
+    outline_hover, outline_variant, placeholder_hsla, primary, primary_hover, primary_hsla,
+    secondary_container, secondary_container_hover,
 };
 
 use super::components::{icon_btn, primary_pill_btn};
@@ -122,6 +122,7 @@ pub(super) fn render_tracks_toolbar(store: AppStore, density: Density) -> impl I
                         .text_color(on_surface())
                         .value(move || s_search_v.search_query.get())
                         .placeholder("搜索歌名 / UP主 / BV号...")
+                        .placeholder_color(placeholder_hsla())
                         .on_change(move |v: &str| s_search_c.search_query.set(v.to_owned())),
                 ),
         )

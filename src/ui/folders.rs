@@ -9,8 +9,8 @@ use crate::store::AppStore;
 use crate::theme_tokens::{
     bg_surface_container, bg_surface_high, bg_surface_high_hover, bg_surface_highest,
     bg_surface_hover, bg_surface_low, error_color, error_hover_bg, on_primary, on_primary_hsla,
-    on_surface, on_surface_variant, on_surface_variant_hsla, outline_variant, primary,
-    primary_hover, primary_hsla, secondary_container, secondary_container_hover,
+    on_surface, on_surface_variant, on_surface_variant_hsla, outline_variant, placeholder_hsla,
+    primary, primary_hover, primary_hsla, secondary_container, secondary_container_hover,
 };
 
 use super::components::primary_pill_btn;
@@ -46,6 +46,7 @@ pub(super) fn render_folder_import_box(store: AppStore) -> impl IntoElement {
                         .text_color(on_surface())
                         .value(move || s_val.folder_input.get())
                         .placeholder("收藏夹 ID / ml号 / 链接")
+                        .placeholder_color(placeholder_hsla())
                         .on_change(move |v: &str| s_chg.folder_input.set(v.to_owned()))
                         .on_submit(move |_: &str| s_sub.import_folder_from_input()),
                 )

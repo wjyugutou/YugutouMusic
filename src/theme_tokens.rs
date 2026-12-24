@@ -171,6 +171,11 @@ pub fn on_surface_variant_hsla() -> Hsla {
     rgb(0xBEC8D2).into()
 }
 
+/// Input placeholder text (`#9AA4AE`, >= 4.5:1 contrast on both `bg_surface_low` and `bg_surface_highest`).
+pub fn placeholder_hsla() -> Hsla {
+    rgb(0x9AA4AE).into()
+}
+
 pub fn tertiary_hsla() -> Hsla {
     rgb(0xFFB86E).into()
 }
