@@ -1,15 +1,29 @@
 pub mod bilibili;
 pub mod cache;
 pub mod error;
+pub mod lrclib;
+pub mod lyrics;
+pub mod lyrics_cache;
+pub mod lyrics_service;
 pub mod models;
 pub mod qr;
 pub mod queue;
 pub mod title_clean;
 pub mod wbi;
 
-pub use bilibili::{BiliClient, NavInfo, parse_fav_media_id};
+pub use bilibili::{BiliClient, NavInfo, SubtitleTrack, parse_fav_media_id, pick_subtitle_tracks};
 pub use cache::{AudioCache, CacheStats, path_to_file_uri};
 pub use error::{ApmError, Result};
+pub use lrclib::{
+    LRCLIB_USER_AGENT, LrclibCandidateQuery, LrclibClient, LrclibRecord, build_candidates,
+    score_record,
+};
+pub use lyrics::{
+    LyricLine, LyricSource, Lyrics, from_bili_subtitle, from_plain_text, parse_lrc,
+    subtitle_duration_matches,
+};
+pub use lyrics_cache::{LyricsCache, LyricsCacheEntry, NONE_TTL_SECS};
+pub use lyrics_service::LyricsService;
 pub use models::{
     AudioStream, BiliSession, DeviceLayout, FavFolder, FolderSource, PersistedState, PlayMode,
     QrCodeSession, QrPollStatus, Track,

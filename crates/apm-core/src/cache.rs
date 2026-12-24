@@ -156,7 +156,7 @@ impl AudioCache {
     }
 }
 
-fn sanitize_stem(bvid: &str, cid: u64) -> String {
+pub(crate) fn sanitize_stem(bvid: &str, cid: u64) -> String {
     let clean_bv: String = bvid
         .chars()
         .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')

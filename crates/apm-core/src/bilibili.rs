@@ -2,19 +2,19 @@ use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use reqwest::header::{COOKIE, HeaderMap, HeaderValue, ORIGIN, REFERER, USER_AGENT};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use tokio::sync::RwLock;
 use url::Url;
 
 use crate::error::{ApmError, Result};
+use crate::lyrics::{LyricLine, from_bili_subtitle};
 use crate::models::{
     AudioStream, BiliSession, FavFolder, FolderSource, QrCodeSession, QrPollStatus, Track,
 };
 use crate::title_clean::clean_song_title;
 use crate::wbi;
 
-pub const BILI_USER_AGENT: &str =
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+pub const BILI_USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 pub const BILI_REFERER: &str = "https://www.bilibili.com/";
 pub const BILI_ORIGIN: &str = "https://www.bilibili.com";
 
@@ -209,7 +209,9 @@ impl BiliClient {
         }
 
         // `/nav` returns code=-101 when logged out, yet STILL provides `data.wbi_img`!
-        let mut req = self.http.get("https://api.bilibili.com/x/web-interface/nav");
+        let mut req = self
+            .http
+            .get("https://api.bilibili.com/x/web-interface/nav");
         if let Some(cookie) = self.cookie_header().await {
             req = req.header(COOKIE, cookie);
         }
@@ -264,9 +266,7 @@ impl BiliClient {
             #[serde(default)]
             list: Option<Vec<RawFolder>>,
         }
-        let url = format!(
-            "https://api.bilibili.com/x/v3/fav/folder/created/list-all?up_mid={mid}"
-        );
+        let url = format!("https://api.bilibili.com/x/v3/fav/folder/created/list-all?up_mid={mid}");
         let data: ListData = self.get_json(&url).await?;
         Ok(data
             .list
@@ -569,7 +569,11 @@ impl BiliClient {
                     .into_iter()
                     .max_by_key(|a| (a.id, a.bandwidth))
             })
-            .or_else(|| dash.dolby.and_then(|d| d.audio).and_then(|v| v.into_iter().next()))
+            .or_else(|| {
+                dash.dolby
+                    .and_then(|d| d.audio)
+                    .and_then(|v| v.into_iter().next())
+            })
             .ok_or_else(|| ApmError::NoAudioStream(format!("{bvid}:{cid} 无可用音频轨道")))?;
 
         let stream_url = picked.primary_url();
@@ -599,6 +603,152 @@ impl BiliClient {
             file_ext: file_ext.to_owned(),
         })
     }
+
+    /// Fetches available subtitle tracks (manual CC & AI) for `(bvid, cid)` via WBI `player/wbi/v2`.
+    /// If `cid == 0`, automatically resolves the first part's `cid` via `/x/web-interface/view`.
+    pub async fn fetch_subtitle_tracks(
+        &self,
+        bvid: &str,
+        mut cid: u64,
+    ) -> Result<Vec<SubtitleTrack>> {
+        if cid == 0 {
+            let pages = self.fetch_video_pages(bvid, 0).await?;
+            cid = pages
+                .first()
+                .map(|p| p.cid)
+                .filter(|&c| c > 0)
+                .ok_or_else(|| ApmError::Other(format!("无法获取 {bvid} 的 cid")))?;
+        }
+
+        let mixin = self.ensure_wbi_key().await?;
+        let wts = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
+
+        let query = wbi::sign_query(
+            &[("bvid", bvid.to_owned()), ("cid", cid.to_string())],
+            &mixin,
+            wts,
+        );
+        let url = format!("https://api.bilibili.com/x/player/wbi/v2?{query}");
+        let data: PlayerV2Data = self.get_json(&url).await?;
+        Ok(extract_subtitle_tracks(data))
+    }
+
+    /// Downloads and parses a Bilibili subtitle JSON document into timed [`LyricLine`] entries.
+    pub async fn fetch_subtitle_body(&self, url: &str) -> Result<Vec<LyricLine>> {
+        let normalized = normalize_cover_url(url);
+        if normalized.is_empty() {
+            return Ok(Vec::new());
+        }
+        let body = self
+            .http
+            .get(&normalized)
+            .send()
+            .await?
+            .error_for_status()?
+            .text()
+            .await?;
+        from_bili_subtitle(&body)
+    }
+}
+
+/// Metadata for a Bilibili video subtitle track (CC or AI-generated).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SubtitleTrack {
+    pub lan: String,
+    pub lan_doc: String,
+    pub subtitle_url: String,
+    pub ai: bool,
+}
+
+/// Picks the preferred `(manual_cc, ai_fallback)` subtitle tracks by language priority:
+/// `zh-CN` / `zh-Hans` / `zh-Hant` > `ja` > `en` > other.
+pub fn pick_subtitle_tracks(
+    tracks: &[SubtitleTrack],
+) -> (Option<&SubtitleTrack>, Option<&SubtitleTrack>) {
+    let manual = tracks
+        .iter()
+        .filter(|t| !t.ai && !t.subtitle_url.is_empty())
+        .min_by_key(|t| subtitle_lang_rank(&t.lan));
+    let ai = tracks
+        .iter()
+        .filter(|t| t.ai && !t.subtitle_url.is_empty())
+        .min_by_key(|t| subtitle_lang_rank(&t.lan));
+    (manual, ai)
+}
+
+fn subtitle_lang_rank(lan: &str) -> u8 {
+    let lower = lan.trim().to_ascii_lowercase();
+    let base = lower.strip_prefix("ai-").unwrap_or(&lower);
+    if base == "zh-cn" {
+        0
+    } else if base == "zh-hans" {
+        1
+    } else if matches!(base, "zh-hant" | "zh-tw" | "zh-hk") {
+        2
+    } else if base == "zh" || base.starts_with("zh-") {
+        3
+    } else if base == "ja" || base.starts_with("ja-") {
+        4
+    } else if base == "en" || base.starts_with("en-") {
+        5
+    } else {
+        6
+    }
+}
+
+#[derive(Deserialize)]
+struct PlayerV2Data {
+    #[serde(default)]
+    subtitle: Option<SubtitleBlock>,
+}
+
+#[derive(Deserialize)]
+struct SubtitleBlock {
+    #[serde(default)]
+    subtitles: Option<Vec<RawSubtitleTrack>>,
+}
+
+#[derive(Deserialize)]
+struct RawSubtitleTrack {
+    #[serde(default)]
+    lan: String,
+    #[serde(default)]
+    lan_doc: String,
+    #[serde(default)]
+    subtitle_url: String,
+    #[serde(default)]
+    ai_status: Option<i64>,
+    #[serde(default)]
+    ai_type: Option<i64>,
+    #[serde(default, rename = "type")]
+    sub_type: Option<i64>,
+}
+
+fn extract_subtitle_tracks(data: PlayerV2Data) -> Vec<SubtitleTrack> {
+    data.subtitle
+        .and_then(|s| s.subtitles)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|raw| {
+            let subtitle_url = normalize_cover_url(&raw.subtitle_url);
+            if subtitle_url.is_empty() {
+                return None;
+            }
+            let ai = raw.lan.to_ascii_lowercase().starts_with("ai-")
+                || raw.sub_type.unwrap_or(0) == 1
+                || raw.ai_type.unwrap_or(0) != 0
+                || raw.ai_status.unwrap_or(0) == 2;
+            Some(SubtitleTrack {
+                lan: raw.lan,
+                lan_doc: raw.lan_doc,
+                subtitle_url,
+                ai,
+            })
+        })
+        .collect()
 }
 
 #[derive(Debug, Clone)]
@@ -718,7 +868,9 @@ pub fn parse_fav_media_id(input: &str) -> Result<u64> {
     if let Ok(id) = trimmed.parse::<u64>() {
         return Ok(id);
     }
-    if let Some(rest) = trimmed.strip_prefix("ml").or_else(|| trimmed.strip_prefix("ML"))
+    if let Some(rest) = trimmed
+        .strip_prefix("ml")
+        .or_else(|| trimmed.strip_prefix("ML"))
         && let Ok(id) = rest.parse::<u64>()
     {
         return Ok(id);
@@ -798,11 +950,112 @@ mod tests {
         let parsed: PlayUrlData = serde_json::from_str(json).unwrap();
         let audio = parsed.dash.unwrap().audio.unwrap().pop().unwrap();
         assert_eq!(audio.id, 30280);
-        assert_eq!(audio.primary_url(), "https://cdn.example.com/audio-snake.m4s");
+        assert_eq!(
+            audio.primary_url(),
+            "https://cdn.example.com/audio-snake.m4s"
+        );
         assert_eq!(
             audio.fallback_urls(),
             vec!["https://bak1.example.com/snake.m4s"]
         );
         assert_eq!(audio.resolved_mime_type(), "audio/mp4");
+    }
+
+    #[test]
+    fn parses_subtitle_tracks_and_picks_by_language_priority() {
+        let json = r#"{
+            "subtitle": {
+                "subtitles": [
+                    {
+                        "lan": "en-US",
+                        "lan_doc": "英语",
+                        "subtitle_url": "//aisubtitle.hdslb.com/bfs/subtitle/en.json",
+                        "ai_status": 0,
+                        "ai_type": 0,
+                        "type": 0
+                    },
+                    {
+                        "lan": "ai-zh",
+                        "lan_doc": "中文（自动生成）",
+                        "subtitle_url": "//aisubtitle.hdslb.com/bfs/subtitle/ai-zh.json",
+                        "ai_status": 2,
+                        "ai_type": 1,
+                        "type": 1
+                    },
+                    {
+                        "lan": "ja",
+                        "lan_doc": "日语",
+                        "subtitle_url": "http://aisubtitle.hdslb.com/bfs/subtitle/ja.json",
+                        "ai_status": 0,
+                        "type": 0
+                    },
+                    {
+                        "lan": "zh-Hant",
+                        "lan_doc": "中文（繁体）",
+                        "subtitle_url": "//aisubtitle.hdslb.com/bfs/subtitle/zh-hant.json",
+                        "ai_status": 0,
+                        "type": 0
+                    },
+                    {
+                        "lan": "zh-CN",
+                        "lan_doc": "中文（简体）",
+                        "subtitle_url": "",
+                        "ai_status": 0,
+                        "type": 0
+                    },
+                    {
+                        "lan": "ai-en",
+                        "lan_doc": "英语（自动生成）",
+                        "subtitle_url": "//aisubtitle.hdslb.com/bfs/subtitle/ai-en.json",
+                        "ai_status": 2,
+                        "type": 1
+                    }
+                ]
+            }
+        }"#;
+        let data: PlayerV2Data = serde_json::from_str(json).unwrap();
+        let tracks = extract_subtitle_tracks(data);
+        // Entry with empty subtitle_url is skipped.
+        assert_eq!(tracks.len(), 5);
+
+        let (manual, ai) = pick_subtitle_tracks(&tracks);
+        let manual = manual.unwrap();
+        assert_eq!(manual.lan, "zh-Hant");
+        assert_eq!(
+            manual.subtitle_url,
+            "https://aisubtitle.hdslb.com/bfs/subtitle/zh-hant.json"
+        );
+        assert!(!manual.ai);
+
+        let ai = ai.unwrap();
+        assert_eq!(ai.lan, "ai-zh");
+        assert_eq!(
+            ai.subtitle_url,
+            "https://aisubtitle.hdslb.com/bfs/subtitle/ai-zh.json"
+        );
+        assert!(ai.ai);
+
+        // Verify ja > en > other when Chinese manual subtitle is absent.
+        let non_zh = vec![
+            SubtitleTrack {
+                lan: "ko".into(),
+                lan_doc: "韩语".into(),
+                subtitle_url: "https://example.com/ko.json".into(),
+                ai: false,
+            },
+            SubtitleTrack {
+                lan: "en".into(),
+                lan_doc: "英语".into(),
+                subtitle_url: "https://example.com/en.json".into(),
+                ai: false,
+            },
+            SubtitleTrack {
+                lan: "ja".into(),
+                lan_doc: "日语".into(),
+                subtitle_url: "https://example.com/ja.json".into(),
+                ai: false,
+            },
+        ];
+        assert_eq!(pick_subtitle_tracks(&non_zh).0.unwrap().lan, "ja");
     }
 }
