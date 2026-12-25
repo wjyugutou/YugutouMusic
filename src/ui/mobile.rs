@@ -319,6 +319,8 @@ pub(super) fn render_mobile_fullscreen_sheet(store: AppStore) -> impl IntoElemen
     let s_op = store.clone();
     let s_rd = store.clone();
     let s_pe = store.clone();
+    let s_back_vis = store.clone();
+    let s_back = store.clone();
 
     view()
         .absolute()
@@ -369,6 +371,16 @@ pub(super) fn render_mobile_fullscreen_sheet(store: AppStore) -> impl IntoElemen
                 PointerEvents::None
             }
         })
+        .child(when(
+            move || s_back_vis.show_mobile_sheet.get(),
+            move || {
+                let s = s_back.clone();
+                on_back_press(move || {
+                    s.show_mobile_sheet.set(false);
+                    true
+                });
+            },
+        ))
         .child(render_mobile_player_content(store, true))
 }
 
