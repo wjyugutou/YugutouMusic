@@ -17,6 +17,18 @@ use crate::wbi;
 pub const BILI_USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 pub const BILI_REFERER: &str = "https://www.bilibili.com/";
 pub const BILI_ORIGIN: &str = "https://www.bilibili.com";
+/// Safety cap for favorite folder pagination (`100 * 20 = 2000` tracks).
+pub const MAX_FOLDER_PAGES: u32 = 100;
+
+/// Result of fetching a single page from a Bilibili favorite folder.
+#[derive(Debug, Clone)]
+pub struct FolderTrackPage {
+    pub folder: Option<FavFolder>,
+    pub tracks: Vec<Track>,
+    pub has_more: bool,
+    pub skipped_count: usize,
+    pub empty_raw: bool,
+}
 
 #[derive(Debug, Clone)]
 struct CachedWbiKey {
@@ -320,13 +332,13 @@ impl BiliClient {
             .collect())
     }
 
-    /// Fetches folder metadata and paginated tracks from a Bilibili favorite folder (`media_id`).
+    /// Fetches a single page (`pn` starting at 1, `ps=20`) from a Bilibili favorite folder.
     /// Works for any public folder even without login, and for private folders when logged in.
-    pub async fn fetch_folder_tracks(
+    pub async fn fetch_folder_tracks_page(
         &self,
         media_id: u64,
-        max_pages: u32,
-    ) -> Result<(FavFolder, Vec<Track>)> {
+        pn: u32,
+    ) -> Result<FolderTrackPage> {
         #[derive(Deserialize)]
         struct Upper {
             #[serde(default)]
@@ -377,33 +389,29 @@ impl BiliClient {
             has_more: bool,
         }
 
-        let mut folder: Option<FavFolder> = None;
+        let url = format!(
+            "https://api.bilibili.com/x/v3/fav/resource/list?media_id={media_id}&pn={pn}&ps=20&platform=web"
+        );
+        let data: ResourceData = self.get_json(&url).await?;
+
+        let folder = data.info.map(|info| FavFolder {
+            id: info.id,
+            title: info.title,
+            media_count: info.media_count,
+            cover: normalize_cover_url(&info.cover),
+            mid: info.mid,
+            source: FolderSource::Imported,
+        });
+
         let mut tracks = Vec::new();
-        let page_limit = max_pages.clamp(1, 50);
-
-        for pn in 1..=page_limit {
-            let url = format!(
-                "https://api.bilibili.com/x/v3/fav/resource/list?media_id={media_id}&pn={pn}&ps=20&platform=web"
-            );
-            let data: ResourceData = self.get_json(&url).await?;
-
-            if folder.is_none()
-                && let Some(info) = data.info
-            {
-                folder = Some(FavFolder {
-                    id: info.id,
-                    title: info.title,
-                    media_count: info.media_count,
-                    cover: normalize_cover_url(&info.cover),
-                    mid: info.mid,
-                    source: FolderSource::Imported,
-                });
-            }
-
-            if let Some(medias) = data.medias {
+        let mut skipped_count = 0;
+        let empty_raw = match data.medias {
+            Some(medias) => {
+                let is_empty = medias.is_empty();
                 for item in medias {
                     // Skip deleted / invalidated entries (`attr == 9` or placeholder title).
                     if item.bvid.is_empty() || item.attr == 9 || item.title == "已失效视频" {
+                        skipped_count += 1;
                         continue;
                     }
                     let cid = item.ugc.map(|u| u.first_cid).unwrap_or(0);
@@ -429,9 +437,38 @@ impl BiliClient {
                         page_count: item.page.max(1),
                     });
                 }
+                is_empty
             }
+            None => true,
+        };
 
-            if !data.has_more {
+        Ok(FolderTrackPage {
+            folder,
+            tracks,
+            has_more: data.has_more,
+            skipped_count,
+            empty_raw,
+        })
+    }
+
+    /// Fetches folder metadata and paginated tracks from a Bilibili favorite folder (`media_id`).
+    /// Works for any public folder even without login, and for private folders when logged in.
+    pub async fn fetch_folder_tracks(
+        &self,
+        media_id: u64,
+        max_pages: u32,
+    ) -> Result<(FavFolder, Vec<Track>)> {
+        let mut folder: Option<FavFolder> = None;
+        let mut tracks = Vec::new();
+        let page_limit = max_pages.clamp(1, MAX_FOLDER_PAGES);
+
+        for pn in 1..=page_limit {
+            let page = self.fetch_folder_tracks_page(media_id, pn).await?;
+            if folder.is_none() {
+                folder = page.folder;
+            }
+            tracks.extend(page.tracks);
+            if !page.has_more || page.empty_raw {
                 break;
             }
         }

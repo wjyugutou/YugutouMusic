@@ -12,7 +12,10 @@ pub mod title_clean;
 pub mod updater_http;
 pub mod wbi;
 
-pub use bilibili::{BiliClient, NavInfo, SubtitleTrack, parse_fav_media_id, pick_subtitle_tracks};
+pub use bilibili::{
+    BiliClient, FolderTrackPage, MAX_FOLDER_PAGES, NavInfo, SubtitleTrack, parse_fav_media_id,
+    pick_subtitle_tracks,
+};
 pub use cache::{AudioCache, CacheStats, path_to_file_uri};
 pub use error::{ApmError, Result};
 pub use lrclib::{

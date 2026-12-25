@@ -56,6 +56,18 @@ impl PlayQueue {
         self.tracks = tracks;
     }
 
+    /// Appends newly fetched tracks without resetting `current_index` or history.
+    pub fn append_tracks(&mut self, new_tracks: Vec<Track>) {
+        if new_tracks.is_empty() {
+            return;
+        }
+        let was_empty = self.tracks.is_empty();
+        self.tracks.extend(new_tracks);
+        if was_empty {
+            self.current_index = Some(0);
+        }
+    }
+
     pub fn select_index(&mut self, index: usize) -> Option<&Track> {
         if index >= self.tracks.len() {
             return None;
@@ -207,5 +219,30 @@ mod tests {
         assert_eq!(q.filter_indices("artist 2"), vec![1]);
         assert_eq!(q.filter_indices("bv3"), vec![2]);
         assert_eq!(q.filter_indices(""), vec![0, 1, 2]);
+    }
+
+    #[test]
+    fn append_tracks_preserves_current_selection_and_history() {
+        let mut q = PlayQueue::new(sample_tracks(), PlayMode::LoopAll);
+        assert_eq!(q.next(true).unwrap().title, "Song 2");
+        let extra = Track {
+            id: "BV4:4".into(),
+            bvid: "BV4".into(),
+            aid: 4,
+            cid: 4,
+            part_index: 1,
+            part_title: String::new(),
+            raw_title: "Raw Song 4".into(),
+            title: "Song 4".into(),
+            artist: "Artist 4".into(),
+            duration_secs: 200,
+            cover: String::new(),
+            folder_id: 100,
+            page_count: 1,
+        };
+        q.append_tracks(vec![extra]);
+        assert_eq!(q.len(), 4);
+        assert_eq!(q.current_index(), Some(1));
+        assert_eq!(q.prev().unwrap().title, "Song 1");
     }
 }
