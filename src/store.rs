@@ -1,12 +1,13 @@
 use std::cell::{Cell, RefCell};
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Duration;
 
 use apm_core::{
-    AudioCache, BiliClient, BiliSession, CacheStats, DeviceLayout, FavFolder, FolderSource, Lyrics,
-    LyricsCache, LyricsService, PersistedState, PlayMode, PlayQueue, QrCodeSession, QrPollStatus,
-    Track, format_bytes, parse_fav_media_id,
+    AudioCache, BiliClient, BiliSession, CacheStats, DeviceLayout, FavFolder, FolderSource,
+    Lyrics, LyricsCache, LyricsService, MAX_FOLDER_PAGES, PersistedState, PlayMode, PlayQueue,
+    QrCodeSession, QrPollStatus, Track, format_bytes, parse_fav_media_id,
 };
 use nsh_core::audio::{AudioEvent, PlayerSettings};
 use nsh_core::prelude::*;
@@ -95,7 +96,9 @@ pub struct AppStore {
     playback_task: Rc<RefCell<Option<Spawned<()>>>>,
     lyrics_task: Rc<RefCell<Option<Spawned<()>>>>,
     qr_poll_task: Rc<RefCell<Option<Spawned<()>>>>,
+    folder_load_task: Rc<RefCell<Option<Spawned<()>>>>,
     play_generation: Rc<Cell<u64>>,
+    folder_load_generation: Rc<Cell<u64>>,
 }
 
 impl AppStore {
@@ -157,7 +160,9 @@ impl AppStore {
             playback_task: Rc::new(RefCell::new(None)),
             lyrics_task: Rc::new(RefCell::new(None)),
             qr_poll_task: Rc::new(RefCell::new(None)),
+            folder_load_task: Rc::new(RefCell::new(None)),
             play_generation: Rc::new(Cell::new(0)),
+            folder_load_generation: Rc::new(Cell::new(0)),
         };
 
         store.install_media_session_handlers();
@@ -459,6 +464,12 @@ impl AppStore {
             .update(|list| list.retain(|f| f.id != media_id));
 
         if self.selected_folder_id.get_untracked() == Some(media_id) {
+            if let Some(prev) = self.folder_load_task.borrow_mut().take() {
+                prev.cancel();
+            }
+            self.folder_load_generation
+                .set(self.folder_load_generation.get().wrapping_add(1));
+            self.loading_folder.set(false);
             self.selected_folder_id.set(None);
             self.tracks.set(Vec::new());
             self.queue.borrow_mut().replace_tracks(Vec::new(), None);
@@ -711,57 +722,137 @@ impl AppStore {
     }
 
     fn load_folder_tracks(&self, media_id: u64, mark_imported: bool) {
+        if let Some(prev) = self.folder_load_task.borrow_mut().take() {
+            prev.cancel();
+        }
+        let load_gen = self.folder_load_generation.get().wrapping_add(1);
+        self.folder_load_generation.set(load_gen);
+
         let store = self.clone();
         self.loading_folder.set(true);
         self.status_message
             .set(format!("正在拉取收藏夹 {media_id} 的歌曲..."));
 
-        self.spawn_store(async move {
-            let client = store.client.clone();
-            let res =
-                background(async move { client.fetch_folder_tracks(media_id, 10).await }).await;
+        let task = self.spawn_store(async move {
+            let mut folder_title = format!("收藏夹 {media_id}");
+            let mut total_hint: u32 = 0;
+            let mut loaded_count: usize = 0;
+            let mut skipped_total: usize = 0;
+            let mut seen_ids = HashSet::new();
 
-            let is_stale =
-                !mark_imported && store.selected_folder_id.get_untracked() != Some(media_id);
-            if is_stale {
-                return;
-            }
-            store.loading_folder.set(false);
-            match res {
-                Ok(Ok((mut folder, tracks))) => {
-                    if !mark_imported
-                        && let Some(existing) = store
-                            .folders
-                            .get_untracked()
+            for pn in 1..=MAX_FOLDER_PAGES {
+                let client = store.client.clone();
+                let res =
+                    background(async move { client.fetch_folder_tracks_page(media_id, pn).await })
+                        .await;
+
+                if store.folder_load_generation.get() != load_gen {
+                    return;
+                }
+                if !mark_imported && store.selected_folder_id.get_untracked() != Some(media_id) {
+                    store.loading_folder.set(false);
+                    return;
+                }
+
+                match res {
+                    Ok(Ok(page)) => {
+                        skipped_total += page.skipped_count;
+                        let new_tracks: Vec<Track> = page
+                            .tracks
                             .into_iter()
-                            .find(|f| f.id == folder.id)
-                    {
-                        folder.source = existing.source;
+                            .filter(|t| seen_ids.insert(t.id.clone()))
+                            .collect();
+                        loaded_count += new_tracks.len();
+
+                        if pn == 1 {
+                            let mut folder = page.folder.unwrap_or(FavFolder {
+                                id: media_id,
+                                title: folder_title.clone(),
+                                media_count: loaded_count as u32,
+                                cover: String::new(),
+                                mid: 0,
+                                source: FolderSource::Imported,
+                            });
+                            if !mark_imported
+                                && let Some(existing) = store
+                                    .folders
+                                    .get_untracked()
+                                    .into_iter()
+                                    .find(|f| f.id == folder.id)
+                            {
+                                folder.source = existing.source;
+                            }
+                            folder_title = folder.title.clone();
+                            total_hint = folder.media_count;
+
+                            store.upsert_folder(folder);
+                            store.selected_folder_id.set(Some(media_id));
+                            store.tracks.set(new_tracks.clone());
+                            let cur_id = store.current_track_id.get_untracked();
+                            store
+                                .queue
+                                .borrow_mut()
+                                .replace_tracks(new_tracks, cur_id.as_deref());
+                            store.mobile_tab.set(MobileTab::Tracks);
+                            store.persist();
+                        } else if !new_tracks.is_empty() {
+                            store
+                                .tracks
+                                .update(|list| list.extend(new_tracks.iter().cloned()));
+                            store.queue.borrow_mut().append_tracks(new_tracks);
+                        }
+
+                        let hit_cap = pn == MAX_FOLDER_PAGES && page.has_more && !page.empty_raw;
+                        if !page.has_more || page.empty_raw || hit_cap {
+                            store.loading_folder.set(false);
+                            let mut status =
+                                format!("已加载「{folder_title}」· 共 {loaded_count} 首");
+                            if skipped_total > 0 {
+                                status.push_str(&format!("（跳过 {skipped_total} 个失效视频）"));
+                            } else if hit_cap {
+                                status.push_str("（已达拉取上限）");
+                            }
+                            store.status_message.set(status);
+                            break;
+                        }
+
+                        if total_hint > 0 {
+                            store.status_message.set(format!(
+                                "正在同步「{folder_title}」· {loaded_count}/{total_hint} 首..."
+                            ));
+                        } else {
+                            store.status_message.set(format!(
+                                "正在同步「{folder_title}」· 已加载 {loaded_count} 首..."
+                            ));
+                        }
                     }
-                    let count = tracks.len();
-                    let title = folder.title.clone();
-                    store.upsert_folder(folder);
-                    store.selected_folder_id.set(Some(media_id));
-                    store.tracks.set(tracks.clone());
-                    let cur_id = store.current_track_id.get_untracked();
-                    store
-                        .queue
-                        .borrow_mut()
-                        .replace_tracks(tracks, cur_id.as_deref());
-                    store
-                        .status_message
-                        .set(format!("已加载「{title}」· 共 {count} 首"));
-                    store.mobile_tab.set(MobileTab::Tracks);
-                    store.persist();
-                }
-                Ok(Err(err)) => {
-                    store.status_message.set(format!("加载收藏夹失败：{err}"));
-                }
-                Err(err) => {
-                    store.status_message.set(format!("拉取任务异常：{err}"));
+                    Ok(Err(err)) => {
+                        store.loading_folder.set(false);
+                        if pn == 1 {
+                            store.status_message.set(format!("加载收藏夹失败：{err}"));
+                        } else {
+                            store.status_message.set(format!(
+                                "已加载「{folder_title}」· {loaded_count} 首（第 {pn} 页失败：{err}）"
+                            ));
+                        }
+                        break;
+                    }
+                    Err(err) => {
+                        store.loading_folder.set(false);
+                        if pn == 1 {
+                            store.status_message.set(format!("拉取任务异常：{err}"));
+                        } else {
+                            store.status_message.set(format!(
+                                "已加载「{folder_title}」· {loaded_count} 首（第 {pn} 页异常：{err}）"
+                            ));
+                        }
+                        break;
+                    }
                 }
             }
         });
+
+        *self.folder_load_task.borrow_mut() = Some(task);
     }
 
     /// Expands a multi-part Bilibili video (e.g., singing stream cut / album) into all parts.
