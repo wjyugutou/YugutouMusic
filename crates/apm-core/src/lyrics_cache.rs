@@ -16,6 +16,33 @@ pub enum LyricsCacheEntry {
     Miss,
 }
 
+struct TempFileGuard {
+    path: PathBuf,
+    active: bool,
+}
+
+impl TempFileGuard {
+    fn new(path: PathBuf) -> Self {
+        Self { path, active: true }
+    }
+
+    fn path(&self) -> &Path {
+        &self.path
+    }
+
+    fn disarm(&mut self) {
+        self.active = false;
+    }
+}
+
+impl Drop for TempFileGuard {
+    fn drop(&mut self) {
+        if self.active {
+            let _ = std::fs::remove_file(&self.path);
+        }
+    }
+}
+
 /// On-disk JSON cache for resolved lyrics and expiring `.none` negative markers.
 ///
 /// Layout inside `root`:
@@ -51,6 +78,12 @@ impl LyricsCache {
         self.root.join(format!("{}.none", sanitize_stem(bvid, cid)))
     }
 
+    fn unique_tmp_path(&self, bvid: &str, cid: u64, ext: &str) -> PathBuf {
+        let stem = sanitize_stem(bvid, cid);
+        let nonce = fastrand::u64(..);
+        self.root.join(format!("{stem}.{ext}.{nonce:016x}.tmp"))
+    }
+
     /// Reads a cached lyrics entry using the current wall-clock time.
     pub fn get(&self, bvid: &str, cid: u64) -> LyricsCacheEntry {
         self.get_at(bvid, cid, now_unix_secs())
@@ -82,10 +115,11 @@ impl LyricsCache {
     pub fn put(&self, bvid: &str, cid: u64, lyrics: &Lyrics) -> Result<()> {
         std::fs::create_dir_all(&self.root)?;
         let final_path = self.json_path(bvid, cid);
-        let tmp_path = final_path.with_extension("json.tmp");
+        let mut tmp_guard = TempFileGuard::new(self.unique_tmp_path(bvid, cid, "json"));
         let payload = serde_json::to_string_pretty(lyrics)?;
-        std::fs::write(&tmp_path, payload)?;
-        std::fs::rename(&tmp_path, &final_path)?;
+        std::fs::write(tmp_guard.path(), payload)?;
+        std::fs::rename(tmp_guard.path(), &final_path)?;
+        tmp_guard.disarm();
         let _ = std::fs::remove_file(self.none_path(bvid, cid));
         Ok(())
     }
@@ -99,9 +133,10 @@ impl LyricsCache {
     pub fn mark_none_at(&self, bvid: &str, cid: u64, ts_secs: u64) -> Result<()> {
         std::fs::create_dir_all(&self.root)?;
         let none_path = self.none_path(bvid, cid);
-        let tmp_path = none_path.with_extension("none.tmp");
-        std::fs::write(&tmp_path, ts_secs.to_string())?;
-        std::fs::rename(&tmp_path, &none_path)?;
+        let mut tmp_guard = TempFileGuard::new(self.unique_tmp_path(bvid, cid, "none"));
+        std::fs::write(tmp_guard.path(), ts_secs.to_string())?;
+        std::fs::rename(tmp_guard.path(), &none_path)?;
+        tmp_guard.disarm();
         let _ = std::fs::remove_file(self.json_path(bvid, cid));
         Ok(())
     }
@@ -196,6 +231,28 @@ mod tests {
         cache.mark_none_at("BV1def", 202, 2_000).unwrap();
         assert_eq!(cache.clear().unwrap(), 1);
         assert_eq!(cache.stats().file_count, 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn temp_file_guard_cleans_up_on_drop_and_uses_unique_names() {
+        let dir =
+            std::env::temp_dir().join(format!("apm_lyrics_tmp_guard_{}", fastrand::u64(..)));
+        std::fs::create_dir_all(&dir).unwrap();
+        let cache = LyricsCache::new(&dir);
+
+        let p1 = cache.unique_tmp_path("BV1abc", 101, "json");
+        let p2 = cache.unique_tmp_path("BV1abc", 101, "json");
+        assert_ne!(p1, p2);
+        assert_eq!(p1.extension().and_then(|e| e.to_str()), Some("tmp"));
+
+        {
+            let guard = TempFileGuard::new(p1.clone());
+            std::fs::write(guard.path(), b"partial").unwrap();
+            assert!(p1.exists());
+        }
+        assert!(!p1.exists());
+
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

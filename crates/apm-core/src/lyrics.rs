@@ -39,10 +39,15 @@ pub struct Lyrics {
     pub offset_ms: i64,
 }
 
+/// Minimum silence gap (ms) after a line's `end_ms` before clearing active highlight
+/// (prevents flicker during brief breath pauses while hiding highlights during interludes).
+const INTERLUDE_GAP_MS: u64 = 3_000;
+
 impl Lyrics {
     /// Returns the active lyric line index for `pos_ms` using binary search.
     ///
     /// Positive `offset_ms` shifts lyrics earlier (displayed sooner), matching standard LRC semantics.
+    /// Returns `None` during instrumental interludes or after an explicit end marker.
     pub fn line_index_at(&self, pos_ms: u64) -> Option<usize> {
         if !self.synced || self.lines.is_empty() {
             return None;
@@ -51,7 +56,25 @@ impl Lyrics {
         let idx = self
             .lines
             .partition_point(|line| line.start_ms <= adjusted_pos);
-        if idx == 0 { None } else { Some(idx - 1) }
+        if idx == 0 {
+            return None;
+        }
+        let active_idx = idx - 1;
+        let active = &self.lines[active_idx];
+        if let Some(end_ms) = active.end_ms
+            && adjusted_pos >= end_ms
+        {
+            match self.lines.get(active_idx + 1) {
+                // Explicit truncation before a long instrumental gap.
+                Some(next) if next.start_ms.saturating_sub(end_ms) >= INTERLUDE_GAP_MS => {
+                    return None;
+                }
+                // Explicit end marker on the final line (outro).
+                None => return None,
+                _ => {}
+            }
+        }
+        Some(active_idx)
     }
 
     pub const fn source_label(&self) -> &'static str {
@@ -65,10 +88,13 @@ impl Lyrics {
 /// - Multiple timestamps per line: `[00:12.34][01:02.00]歌词`
 /// - `[mm:ss]`, `[mm:ss.x]`, `[mm:ss.xx]`, `[mm:ss.xxx]`, and `[mm:ss:xx]`
 /// - `[offset:+/-ms]` (positive shifts lyrics earlier)
-/// - Ignores metadata tags (`[ar:]`, `[ti:]`, etc.) and empty lyric lines
+/// - Preserves body brackets like `[Chorus]` or `[和声]`
+/// - Uses empty timed lines (e.g. `[02:15.00]`) as `end_ms` cutoffs for interludes
+/// - Merges bilingual lines sharing the same timestamp with `\n`
 pub fn parse_lrc(input: &str) -> Vec<LyricLine> {
     let mut offset_ms: i64 = 0;
     let mut raw_entries: Vec<(u64, String)> = Vec::new();
+    let mut raw_breaks: Vec<u64> = Vec::new();
 
     for raw_line in input.lines() {
         let line = raw_line.trim().trim_start_matches('\u{feff}');
@@ -84,12 +110,18 @@ pub fn parse_lrc(input: &str) -> Vec<LyricLine> {
                 break;
             };
             let tag = &rest[1..close_idx];
-            rest = &rest[close_idx + 1..];
 
             if let Some(ts) = parse_lrc_timestamp(tag) {
                 timestamps.push(ts);
+                rest = &rest[close_idx + 1..];
             } else if let Some(offset) = parse_lrc_offset(tag) {
                 offset_ms = offset;
+                rest = &rest[close_idx + 1..];
+            } else if is_lrc_metadata_tag(tag) {
+                rest = &rest[close_idx + 1..];
+            } else {
+                // Non-timestamp, non-metadata bracket (e.g. `[Chorus]`, `[和声]`): keep as lyric body.
+                break;
             }
         }
 
@@ -100,6 +132,7 @@ pub fn parse_lrc(input: &str) -> Vec<LyricLine> {
 
         let text = rest.trim();
         if text.is_empty() {
+            raw_breaks.extend(timestamps);
             continue;
         }
 
@@ -112,26 +145,69 @@ pub fn parse_lrc(input: &str) -> Vec<LyricLine> {
         return Vec::new();
     }
 
-    let mut lines: Vec<LyricLine> = raw_entries
+    let shift = |ts: u64| (i128::from(ts) - i128::from(offset_ms)).max(0) as u64;
+
+    let mut shifted_entries: Vec<(u64, String)> = raw_entries
         .into_iter()
-        .map(|(ts, text)| {
-            let shifted = (i128::from(ts) - i128::from(offset_ms)).max(0) as u64;
-            LyricLine {
-                start_ms: shifted,
+        .map(|(ts, text)| (shift(ts), text))
+        .collect();
+    // Stable sort preserves original ordering for same-timestamp bilingual lines.
+    shifted_entries.sort_by_key(|(ts, _)| *ts);
+
+    let mut lines: Vec<LyricLine> = Vec::with_capacity(shifted_entries.len());
+    for (start_ms, text) in shifted_entries {
+        if let Some(last) = lines.last_mut()
+            && last.start_ms == start_ms
+        {
+            if !last.text.split('\n').any(|existing| existing == text) {
+                last.text.push('\n');
+                last.text.push_str(&text);
+            }
+        } else {
+            lines.push(LyricLine {
+                start_ms,
                 end_ms: None,
                 text,
-            }
-        })
-        .collect();
+            });
+        }
+    }
 
-    lines.sort_by_key(|l| l.start_ms);
+    let mut breaks: Vec<u64> = raw_breaks.into_iter().map(shift).collect();
+    breaks.sort_unstable();
+    breaks.dedup();
 
-    for i in 0..lines.len().saturating_sub(1) {
-        let next_start = lines[i + 1].start_ms;
-        lines[i].end_ms = Some(next_start);
+    for i in 0..lines.len() {
+        let start_ms = lines[i].start_ms;
+        let next_start = lines.get(i + 1).map(|l| l.start_ms);
+        let next_break = breaks
+            .get(breaks.partition_point(|&b| b <= start_ms))
+            .copied();
+
+        lines[i].end_ms = match (next_break, next_start) {
+            (Some(b), Some(n)) if b < n => Some(b),
+            (_, Some(n)) => Some(n),
+            (Some(b), None) => Some(b),
+            (None, None) => None,
+        };
     }
 
     lines
+}
+
+fn is_lrc_metadata_tag(tag: &str) -> bool {
+    let trimmed = tag.trim();
+    if trimmed.starts_with('#') {
+        return true;
+    }
+    let Some((key, _)) = trimmed.split_once(':') else {
+        return false;
+    };
+    let key = key.trim();
+    [
+        "ar", "ti", "al", "au", "by", "offset", "re", "ve", "length", "id", "la", "tool",
+    ]
+    .iter()
+    .any(|k| key.eq_ignore_ascii_case(k))
 }
 
 fn parse_lrc_offset(tag: &str) -> Option<i64> {
@@ -305,7 +381,7 @@ mod tests {
         assert_eq!(lines[2].text, "副歌第一句");
 
         assert_eq!(lines[3].start_ms, 20_125);
-        assert_eq!(lines[3].end_ms, Some(62_000));
+        assert_eq!(lines[3].end_ms, Some(30_000));
         assert_eq!(lines[3].text, "三位数毫秒");
 
         assert_eq!(lines[4].start_ms, 62_000);
@@ -411,5 +487,48 @@ mod tests {
         // Unsynced lyrics never return an active index.
         lyrics.synced = false;
         assert_eq!(lyrics.line_index_at(10_000), None);
+    }
+
+    #[test]
+    fn parse_lrc_preserves_body_brackets_merges_bilingual_and_handles_interlude_breaks() {
+        let lrc = "\
+[ti:测试曲]
+[00:10.00][和声] 第一句
+[00:10.00]First line
+[00:10.00]First line
+[00:15.00][Chorus] 副歌开始
+[00:20.00]
+[00:45.00]间奏后的主歌
+[00:50.00]
+";
+        let lines = parse_lrc(lrc);
+        assert_eq!(lines.len(), 3);
+
+        assert_eq!(lines[0].start_ms, 10_000);
+        assert_eq!(lines[0].end_ms, Some(15_000));
+        assert_eq!(lines[0].text, "[和声] 第一句\nFirst line");
+
+        assert_eq!(lines[1].start_ms, 15_000);
+        assert_eq!(lines[1].end_ms, Some(20_000));
+        assert_eq!(lines[1].text, "[Chorus] 副歌开始");
+
+        assert_eq!(lines[2].start_ms, 45_000);
+        assert_eq!(lines[2].end_ms, Some(50_000));
+        assert_eq!(lines[2].text, "间奏后的主歌");
+
+        let lyrics = Lyrics {
+            source: LyricSource::Lrclib { id: 99 },
+            synced: true,
+            lines,
+            offset_ms: 0,
+        };
+        assert_eq!(lyrics.line_index_at(12_000), Some(0));
+        assert_eq!(lyrics.line_index_at(19_999), Some(1));
+        // Interlude between 20_000 and 45_000 clears active highlight.
+        assert_eq!(lyrics.line_index_at(20_000), None);
+        assert_eq!(lyrics.line_index_at(35_000), None);
+        assert_eq!(lyrics.line_index_at(45_000), Some(2));
+        // Outro after explicit final break clears highlight.
+        assert_eq!(lyrics.line_index_at(50_000), None);
     }
 }

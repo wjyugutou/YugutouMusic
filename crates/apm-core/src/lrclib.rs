@@ -1,17 +1,17 @@
-use std::time::Duration;
+use std::sync::Arc;
 
-use reqwest::header::{HeaderMap, HeaderValue, USER_AGENT};
 use serde::Deserialize;
 
 use crate::error::Result;
+pub use crate::http::LRCLIB_USER_AGENT;
+use crate::http::build_lrclib_client;
 use crate::lyrics::{LyricSource, Lyrics, from_plain_text, parse_lrc};
 use crate::models::Track;
 use crate::title_clean::clean_song_title;
 
-pub const LRCLIB_USER_AGENT: &str = "YugutouMusic/0.1 (https://github.com/wjyugutou/YugutouMusic)";
 const LRCLIB_SEARCH_URL: &str = "https://lrclib.net/api/search";
 const DURATION_TOLERANCE_SECS: f64 = 5.0;
-const MAX_CANDIDATE_QUERIES: usize = 4;
+const MAX_CANDIDATE_QUERIES: usize = 3;
 
 /// A candidate search query derived from a Bilibili track title.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -57,6 +57,7 @@ impl LrclibRecord {
 #[derive(Clone)]
 pub struct LrclibClient {
     http: reqwest::Client,
+    search_url: Arc<str>,
 }
 
 impl Default for LrclibClient {
@@ -67,14 +68,18 @@ impl Default for LrclibClient {
 
 impl LrclibClient {
     pub fn new() -> Self {
-        let mut headers = HeaderMap::new();
-        headers.insert(USER_AGENT, HeaderValue::from_static(LRCLIB_USER_AGENT));
-        let http = reqwest::Client::builder()
-            .default_headers(headers)
-            .timeout(Duration::from_secs(15))
-            .build()
-            .expect("failed to build LRCLIB reqwest client");
-        Self { http }
+        Self {
+            http: build_lrclib_client(),
+            search_url: Arc::from(LRCLIB_SEARCH_URL),
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_test_search_url(search_url: impl Into<Arc<str>>) -> Self {
+        Self {
+            http: crate::http::build_test_lrclib_client(),
+            search_url: search_url.into(),
+        }
     }
 
     /// Searches LRCLIB across generated candidates and returns `(best_synced, best_plain)`.
@@ -89,7 +94,7 @@ impl LrclibClient {
         for query in candidates.into_iter().take(MAX_CANDIDATE_QUERIES) {
             let mut req = self
                 .http
-                .get(LRCLIB_SEARCH_URL)
+                .get(self.search_url.as_ref())
                 .query(&[("track_name", query.track_name.as_str())]);
             if let Some(artist) = query.artist_name.as_deref() {
                 req = req.query(&[("artist_name", artist)]);
@@ -99,8 +104,12 @@ impl LrclibClient {
             let body = resp.text().await?;
             let records: Vec<LrclibRecord> = serde_json::from_str(&body)?;
 
-            let (cand_synced, cand_plain) =
-                pick_best_pair(&records, &query.track_name, track.duration_secs);
+            let (cand_synced, cand_plain) = pick_best_pair_with_artist(
+                &records,
+                &query.track_name,
+                query.artist_name.as_deref(),
+                track.duration_secs,
+            );
 
             if let Some((score, lyrics)) = cand_synced
                 && best_synced.as_ref().is_none_or(|(best, _)| score > *best)
@@ -231,6 +240,17 @@ pub fn score_record(
     query_track_name: &str,
     track_duration_secs: u64,
 ) -> Option<i64> {
+    score_record_with_artist(record, query_track_name, None, track_duration_secs)
+}
+
+/// Scores a single LRCLIB record with an optional artist bonus (+40 on normalized exact match,
+/// +20 on substring match).
+pub fn score_record_with_artist(
+    record: &LrclibRecord,
+    query_track_name: &str,
+    query_artist: Option<&str>,
+    track_duration_secs: u64,
+) -> Option<i64> {
     if record.instrumental || (!record.has_synced() && !record.has_plain()) {
         return None;
     }
@@ -259,6 +279,20 @@ pub fn score_record(
         }
     }
 
+    if let Some(artist) = query_artist {
+        let norm_rec_artist = normalize_for_match(&record.artist_name);
+        let norm_query_artist = normalize_for_match(artist);
+        if !norm_rec_artist.is_empty() && !norm_query_artist.is_empty() {
+            if norm_rec_artist == norm_query_artist {
+                score += 40;
+            } else if norm_rec_artist.contains(&norm_query_artist)
+                || norm_query_artist.contains(&norm_rec_artist)
+            {
+                score += 20;
+            }
+        }
+    }
+
     Some(score)
 }
 
@@ -274,11 +308,23 @@ pub fn pick_best_pair(
     query_track_name: &str,
     track_duration_secs: u64,
 ) -> ScoredLyricsPair {
+    pick_best_pair_with_artist(records, query_track_name, None, track_duration_secs)
+}
+
+/// Picks the highest-scoring synced lyrics and plain lyrics using optional artist matching.
+pub fn pick_best_pair_with_artist(
+    records: &[LrclibRecord],
+    query_track_name: &str,
+    query_artist: Option<&str>,
+    track_duration_secs: u64,
+) -> ScoredLyricsPair {
     let mut best_synced: Option<ScoredLyrics> = None;
     let mut best_plain: Option<ScoredLyrics> = None;
 
     for record in records {
-        let Some(score) = score_record(record, query_track_name, track_duration_secs) else {
+        let Some(score) =
+            score_record_with_artist(record, query_track_name, query_artist, track_duration_secs)
+        else {
             continue;
         };
 
@@ -455,5 +501,10 @@ mod tests {
         assert_eq!(plain.source, LyricSource::Lrclib { id: 30 });
         assert!(!plain.synced);
         assert_eq!(plain.lines.len(), 2);
+
+        // Artist bonus (+40) distinguishes same-titled tracks by different artists.
+        let with_artist = score_record_with_artist(&records[3], "晴天", Some("周杰伦"), 269).unwrap();
+        let other_artist = score_record_with_artist(&records[3], "晴天", Some("其他人"), 269).unwrap();
+        assert_eq!(with_artist, other_artist + 40);
     }
 }

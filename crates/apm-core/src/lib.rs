@@ -1,6 +1,7 @@
 pub mod bilibili;
 pub mod cache;
 pub mod error;
+pub(crate) mod http;
 pub mod lrclib;
 pub mod lyrics;
 pub mod lyrics_cache;
@@ -16,11 +17,11 @@ pub use bilibili::{
     BiliClient, FolderTrackPage, MAX_FOLDER_PAGES, NavInfo, SubtitleTrack, parse_fav_media_id,
     pick_subtitle_tracks,
 };
-pub use cache::{AudioCache, CacheStats, path_to_file_uri};
+pub use cache::{AudioCache, CacheStats, DEFAULT_MAX_CACHE_BYTES, path_to_file_uri};
 pub use error::{ApmError, Result};
 pub use lrclib::{
     LRCLIB_USER_AGENT, LrclibCandidateQuery, LrclibClient, LrclibRecord, build_candidates,
-    score_record,
+    pick_best_pair_with_artist, score_record, score_record_with_artist,
 };
 pub use lyrics::{
     LyricLine, LyricSource, Lyrics, from_bili_subtitle, from_plain_text, parse_lrc,

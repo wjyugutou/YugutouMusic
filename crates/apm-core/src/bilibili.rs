@@ -1,12 +1,14 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use reqwest::header::{COOKIE, HeaderMap, HeaderValue, ORIGIN, REFERER, USER_AGENT};
+use reqwest::header::COOKIE;
 use serde::{Deserialize, Serialize};
-use tokio::sync::RwLock;
+use tokio::sync::{Mutex, RwLock};
 use url::Url;
 
 use crate::error::{ApmError, Result};
+pub use crate::http::{BILI_ORIGIN, BILI_REFERER, BILI_USER_AGENT};
+use crate::http::{build_bili_api_client, build_bili_media_client};
 use crate::lyrics::{LyricLine, from_bili_subtitle};
 use crate::models::{
     AudioStream, BiliSession, FavFolder, FolderSource, QrCodeSession, QrPollStatus, Track,
@@ -14,9 +16,8 @@ use crate::models::{
 use crate::title_clean::clean_song_title;
 use crate::wbi;
 
-pub const BILI_USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
-pub const BILI_REFERER: &str = "https://www.bilibili.com/";
-pub const BILI_ORIGIN: &str = "https://www.bilibili.com";
+const DEFAULT_API_BASE: &str = "https://api.bilibili.com";
+const DEFAULT_PASSPORT_BASE: &str = "https://passport.bilibili.com";
 /// Safety cap for favorite folder pagination (`100 * 20 = 2000` tracks).
 pub const MAX_FOLDER_PAGES: u32 = 100;
 
@@ -36,13 +37,34 @@ struct CachedWbiKey {
     fetched_at: Instant,
 }
 
+#[derive(Debug, Clone)]
+struct CachedSession {
+    session: Arc<BiliSession>,
+    cookie_header: Option<Arc<str>>,
+}
+
+impl CachedSession {
+    fn new(session: BiliSession) -> Self {
+        let cookie = session.to_cookie_header();
+        let cookie_header = (!cookie.is_empty()).then(|| Arc::<str>::from(cookie));
+        Self {
+            session: Arc::new(session),
+            cookie_header,
+        }
+    }
+}
+
 /// 异步Bilibili Web API客户端，带有会话Cookie、WBI签名、，
 /// 例如音频流提取、收藏夹/P分辨率和DASH音频流提取。
 #[derive(Clone)]
 pub struct BiliClient {
     http: reqwest::Client,
-    session: Arc<RwLock<Option<BiliSession>>>,
+    media_http: reqwest::Client,
+    api_base: Arc<str>,
+    passport_base: Arc<str>,
+    session: Arc<RwLock<Option<CachedSession>>>,
     wbi_key: Arc<RwLock<Option<CachedWbiKey>>>,
+    wbi_refresh_lock: Arc<Mutex<()>>,
 }
 
 impl Default for BiliClient {
@@ -53,21 +75,36 @@ impl Default for BiliClient {
 
 impl BiliClient {
     pub fn new(session: Option<BiliSession>) -> Self {
-        let mut headers = HeaderMap::new();
-        headers.insert(USER_AGENT, HeaderValue::from_static(BILI_USER_AGENT));
-        headers.insert(REFERER, HeaderValue::from_static(BILI_REFERER));
-        headers.insert(ORIGIN, HeaderValue::from_static(BILI_ORIGIN));
+        Self::with_bases(session, DEFAULT_API_BASE, DEFAULT_PASSPORT_BASE)
+    }
 
-        let http = reqwest::Client::builder()
-            .default_headers(headers)
-            .timeout(Duration::from_secs(20))
-            .build()
-            .expect("failed to build reqwest client");
-
+    fn with_bases(
+        session: Option<BiliSession>,
+        api_base: impl Into<Arc<str>>,
+        passport_base: impl Into<Arc<str>>,
+    ) -> Self {
         Self {
-            http,
-            session: Arc::new(RwLock::new(session)),
+            http: build_bili_api_client(),
+            media_http: build_bili_media_client(),
+            api_base: api_base.into(),
+            passport_base: passport_base.into(),
+            session: Arc::new(RwLock::new(session.map(CachedSession::new))),
             wbi_key: Arc::new(RwLock::new(None)),
+            wbi_refresh_lock: Arc::new(Mutex::new(())),
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_test_api_base(api_base: impl Into<Arc<str>>) -> Self {
+        let base: Arc<str> = api_base.into();
+        Self {
+            http: crate::http::build_test_bili_api_client(),
+            media_http: crate::http::build_test_bili_media_client(),
+            api_base: Arc::clone(&base),
+            passport_base: base,
+            session: Arc::new(RwLock::new(None)),
+            wbi_key: Arc::new(RwLock::new(None)),
+            wbi_refresh_lock: Arc::new(Mutex::new(())),
         }
     }
 
@@ -75,28 +112,41 @@ impl BiliClient {
         &self.http
     }
 
+    /// Returns the dedicated media streaming HTTP client (no global total timeout).
+    pub fn media_http_client(&self) -> &reqwest::Client {
+        &self.media_http
+    }
+
     pub async fn set_session(&self, session: Option<BiliSession>) {
-        *self.session.write().await = session;
-        *self.wbi_key.write().await = None;
+        *self.session.write().await = session.map(CachedSession::new);
+        self.invalidate_wbi_key().await;
     }
 
     pub async fn session(&self) -> Option<BiliSession> {
-        self.session.read().await.clone()
-    }
-
-    async fn cookie_header(&self) -> Option<String> {
         self.session
             .read()
             .await
             .as_ref()
-            .map(BiliSession::to_cookie_header)
-            .filter(|s| !s.is_empty())
+            .map(|cached| (*cached.session).clone())
+    }
+
+    pub(crate) async fn cookie_header(&self) -> Option<Arc<str>> {
+        self.session
+            .read()
+            .await
+            .as_ref()
+            .and_then(|cached| cached.cookie_header.clone())
+    }
+
+    /// Clears the cached WBI mixin key so the next signed request re-fetches `/nav`.
+    pub async fn invalidate_wbi_key(&self) {
+        *self.wbi_key.write().await = None;
     }
 
     async fn get_json<T: for<'de> Deserialize<'de>>(&self, url: &str) -> Result<T> {
         let mut req = self.http.get(url);
         if let Some(cookie) = self.cookie_header().await {
-            req = req.header(COOKIE, cookie);
+            req = req.header(COOKIE, cookie.as_ref());
         }
         let resp = req.send().await?.error_for_status()?;
         let body = resp.text().await?;
@@ -111,6 +161,33 @@ impl BiliClient {
             .ok_or_else(|| ApmError::Other("B站接口未返回 data 字段".into()))
     }
 
+    /// Executes a WBI-signed GET request, automatically invalidating and refreshing the
+    /// WBI mixin key once if Bilibili rejects the signature (`-403` / `-352`).
+    async fn get_wbi_json<T: for<'de> Deserialize<'de>>(
+        &self,
+        endpoint: &str,
+        params: &[(&str, String)],
+    ) -> Result<T> {
+        for attempt in 0..2 {
+            let mixin = self.ensure_wbi_key().await?;
+            let wts = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_secs();
+            let query = wbi::sign_query(params, &mixin, wts);
+            let url = format!("{endpoint}?{query}");
+            match self.get_json::<T>(&url).await {
+                Ok(data) => return Ok(data),
+                Err(err) if attempt == 0 && err.is_wbi_rejected() => {
+                    self.invalidate_wbi_key().await;
+                    continue;
+                }
+                Err(err) => return Err(err),
+            }
+        }
+        unreachable!("loop always returns on attempt 1")
+    }
+
     /// Generates a new Bilibili Web QR login session.
     pub async fn qr_generate(&self) -> Result<QrCodeSession> {
         #[derive(Deserialize)]
@@ -118,9 +195,8 @@ impl BiliClient {
             url: String,
             qrcode_key: String,
         }
-        let data: QrGenData = self
-            .get_json("https://passport.bilibili.com/x/passport-login/web/qrcode/generate")
-            .await?;
+        let url = format!("{}/x/passport-login/web/qrcode/generate", self.passport_base);
+        let data: QrGenData = self.get_json(&url).await?;
         Ok(QrCodeSession {
             url: data.url,
             qrcode_key: data.qrcode_key,
@@ -136,7 +212,8 @@ impl BiliClient {
             url: String,
         }
         let url = format!(
-            "https://passport.bilibili.com/x/passport-login/web/qrcode/poll?qrcode_key={qrcode_key}"
+            "{}/x/passport-login/web/qrcode/poll?qrcode_key={qrcode_key}",
+            self.passport_base
         );
         let resp = self.http.get(&url).send().await?.error_for_status()?;
 
@@ -221,11 +298,10 @@ impl BiliClient {
         }
 
         // `/nav` returns code=-101 when logged out, yet STILL provides `data.wbi_img`!
-        let mut req = self
-            .http
-            .get("https://api.bilibili.com/x/web-interface/nav");
+        let url = format!("{}/x/web-interface/nav", self.api_base);
+        let mut req = self.http.get(&url);
         if let Some(cookie) = self.cookie_header().await {
-            req = req.header(COOKIE, cookie);
+            req = req.header(COOKIE, cookie.as_ref());
         }
         let body = req.send().await?.error_for_status()?.text().await?;
         let env: BiliEnvelope<NavData> = serde_json::from_str(&body)?;
@@ -253,13 +329,37 @@ impl BiliClient {
     }
 
     /// Returns a fresh WBI `mixin_key`, re-fetching if absent or older than 2 hours.
+    ///
+    /// Uses double-checked locking to coalesce concurrent cold-start refreshes into a single `/nav` call.
     pub async fn ensure_wbi_key(&self) -> Result<String> {
         if let Some(cached) = self.wbi_key.read().await.as_ref()
             && cached.fetched_at.elapsed() < Duration::from_secs(7200)
         {
             return Ok(cached.mixin_key.clone());
         }
+
+        let _refresh_guard = self.wbi_refresh_lock.lock().await;
+        if let Some(cached) = self.wbi_key.read().await.as_ref()
+            && cached.fetched_at.elapsed() < Duration::from_secs(7200)
+        {
+            return Ok(cached.mixin_key.clone());
+        }
+
         Ok(self.fetch_nav().await?.mixin_key)
+    }
+
+    /// Returns `cid` directly if `cid > 0`, otherwise queries `/x/web-interface/view`
+    /// and resolves the first valid part's `cid`.
+    pub async fn resolve_cid(&self, bvid: &str, cid: u64) -> Result<u64> {
+        if cid > 0 {
+            return Ok(cid);
+        }
+        let pages = self.fetch_video_pages(bvid, 0).await?;
+        pages
+            .first()
+            .map(|p| p.cid)
+            .filter(|&c| c > 0)
+            .ok_or_else(|| ApmError::NoAudioStream(format!("无法获取 {bvid} 的 cid")))
     }
 
     /// Fetches all favorite folders created by user `mid`.
@@ -278,7 +378,10 @@ impl BiliClient {
             #[serde(default)]
             list: Option<Vec<RawFolder>>,
         }
-        let url = format!("https://api.bilibili.com/x/v3/fav/folder/created/list-all?up_mid={mid}");
+        let url = format!(
+            "{}/x/v3/fav/folder/created/list-all?up_mid={mid}",
+            self.api_base
+        );
         let data: ListData = self.get_json(&url).await?;
         Ok(data
             .list
@@ -314,7 +417,8 @@ impl BiliClient {
             list: Option<Vec<RawFolder>>,
         }
         let url = format!(
-            "https://api.bilibili.com/x/v3/fav/folder/collected/list?up_mid={mid}&pn=1&ps=40&platform=web"
+            "{}/x/v3/fav/folder/collected/list?up_mid={mid}&pn=1&ps=40&platform=web",
+            self.api_base
         );
         let data: ListData = self.get_json(&url).await?;
         Ok(data
@@ -390,7 +494,8 @@ impl BiliClient {
         }
 
         let url = format!(
-            "https://api.bilibili.com/x/v3/fav/resource/list?media_id={media_id}&pn={pn}&ps=20&platform=web"
+            "{}/x/v3/fav/resource/list?media_id={media_id}&pn={pn}&ps=20&platform=web",
+            self.api_base
         );
         let data: ResourceData = self.get_json(&url).await?;
 
@@ -515,7 +620,7 @@ impl BiliClient {
             pages: Vec<Page>,
         }
 
-        let url = format!("https://api.bilibili.com/x/web-interface/view?bvid={bvid}");
+        let url = format!("{}/x/web-interface/view?bvid={bvid}", self.api_base);
         let data: ViewData = self.get_json(&url).await?;
         let artist = data
             .owner
@@ -561,37 +666,19 @@ impl BiliClient {
 
     /// Resolves the highest-quality DASH audio stream for `(bvid, cid)` via WBI `playurl`.
     /// If `cid == 0`, automatically resolves the first part's `cid` via `/x/web-interface/view`.
-    pub async fn fetch_audio_stream(&self, bvid: &str, mut cid: u64) -> Result<AudioStream> {
-        if cid == 0 {
-            let pages = self.fetch_video_pages(bvid, 0).await?;
-            cid = pages
-                .first()
-                .map(|p| p.cid)
-                .filter(|&c| c > 0)
-                .ok_or_else(|| ApmError::NoAudioStream(format!("无法获取 {bvid} 的 cid")))?;
-        }
+    pub async fn fetch_audio_stream(&self, bvid: &str, cid: u64) -> Result<AudioStream> {
+        let cid = self.resolve_cid(bvid, cid).await?;
+        let endpoint = format!("{}/x/player/wbi/playurl", self.api_base);
+        let params = [
+            ("bvid", bvid.to_owned()),
+            ("cid", cid.to_string()),
+            ("qn", "80".into()),
+            ("fnval", "4048".into()),
+            ("fnver", "0".into()),
+            ("fourk", "1".into()),
+        ];
 
-        let mixin = self.ensure_wbi_key().await?;
-        let wts = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs();
-
-        let query = wbi::sign_query(
-            &[
-                ("bvid", bvid.to_owned()),
-                ("cid", cid.to_string()),
-                ("qn", "80".into()),
-                ("fnval", "4048".into()),
-                ("fnver", "0".into()),
-                ("fourk", "1".into()),
-            ],
-            &mixin,
-            wts,
-        );
-        let url = format!("https://api.bilibili.com/x/player/wbi/playurl?{query}");
-
-        let data: PlayUrlData = self.get_json(&url).await?;
+        let data: PlayUrlData = self.get_wbi_json(&endpoint, &params).await?;
         let dash = data
             .dash
             .ok_or_else(|| ApmError::NoAudioStream(format!("{bvid}:{cid} 未返回 DASH 音频")))?;
@@ -643,33 +730,11 @@ impl BiliClient {
 
     /// Fetches available subtitle tracks (manual CC & AI) for `(bvid, cid)` via WBI `player/wbi/v2`.
     /// If `cid == 0`, automatically resolves the first part's `cid` via `/x/web-interface/view`.
-    pub async fn fetch_subtitle_tracks(
-        &self,
-        bvid: &str,
-        mut cid: u64,
-    ) -> Result<Vec<SubtitleTrack>> {
-        if cid == 0 {
-            let pages = self.fetch_video_pages(bvid, 0).await?;
-            cid = pages
-                .first()
-                .map(|p| p.cid)
-                .filter(|&c| c > 0)
-                .ok_or_else(|| ApmError::Other(format!("无法获取 {bvid} 的 cid")))?;
-        }
-
-        let mixin = self.ensure_wbi_key().await?;
-        let wts = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs();
-
-        let query = wbi::sign_query(
-            &[("bvid", bvid.to_owned()), ("cid", cid.to_string())],
-            &mixin,
-            wts,
-        );
-        let url = format!("https://api.bilibili.com/x/player/wbi/v2?{query}");
-        let data: PlayerV2Data = self.get_json(&url).await?;
+    pub async fn fetch_subtitle_tracks(&self, bvid: &str, cid: u64) -> Result<Vec<SubtitleTrack>> {
+        let cid = self.resolve_cid(bvid, cid).await?;
+        let endpoint = format!("{}/x/player/wbi/v2", self.api_base);
+        let params = [("bvid", bvid.to_owned()), ("cid", cid.to_string())];
+        let data: PlayerV2Data = self.get_wbi_json(&endpoint, &params).await?;
         Ok(extract_subtitle_tracks(data))
     }
 
@@ -887,7 +952,11 @@ struct BiliEnvelope<T> {
 fn normalize_cover_url(raw: &str) -> String {
     let trimmed = raw.trim();
     if let Some(rest) = trimmed.strip_prefix("http://") {
-        format!("https://{rest}")
+        if cfg!(test) && (rest.starts_with("127.0.0.1") || rest.starts_with("localhost")) {
+            trimmed.to_owned()
+        } else {
+            format!("https://{rest}")
+        }
     } else if trimmed.starts_with("//") {
         format!("https:{trimmed}")
     } else {
@@ -1094,5 +1163,147 @@ mod tests {
             },
         ];
         assert_eq!(pick_subtitle_tracks(&non_zh).0.unwrap().lan, "ja");
+    }
+
+    fn spawn_mock_http_server<F>(max_requests: usize, handler: F) -> String
+    where
+        F: Fn(&str) -> (u16, String) + Send + 'static,
+    {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        std::thread::spawn(move || {
+            for _ in 0..max_requests {
+                let Ok((mut stream, _)) = listener.accept() else {
+                    break;
+                };
+                let mut buf = [0u8; 4096];
+                let n = stream.read(&mut buf).unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]);
+                let path = req
+                    .lines()
+                    .next()
+                    .and_then(|line| line.split_whitespace().nth(1))
+                    .unwrap_or("/");
+                let (status, body) = handler(path);
+                let reason = match status {
+                    200 => "OK",
+                    429 => "Too Many Requests",
+                    500 => "Internal Server Error",
+                    _ => "Status",
+                };
+                let resp = format!(
+                    "HTTP/1.1 {status} {reason}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    body.len(),
+                    body
+                );
+                let _ = stream.write_all(resp.as_bytes());
+                let _ = stream.flush();
+            }
+        });
+        format!("http://{addr}")
+    }
+
+    #[tokio::test]
+    async fn ensure_wbi_key_coalesces_concurrent_refreshes_and_caches_session_cookie() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        let nav_calls = Arc::new(AtomicUsize::new(0));
+        let nav_calls_srv = Arc::clone(&nav_calls);
+        let base = spawn_mock_http_server(4, move |path| {
+            if path.starts_with("/x/web-interface/nav") {
+                nav_calls_srv.fetch_add(1, Ordering::SeqCst);
+                std::thread::sleep(Duration::from_millis(40));
+                (
+                    200,
+                    r#"{"code":0,"message":"0","data":{"isLogin":true,"mid":42,"uname":"tester","face":"","wbi_img":{"img_url":"https://i0.hdslb.com/bfs/wbi/7cd084941338484aae1ad9425b84077c.png","sub_url":"https://i0.hdslb.com/bfs/wbi/4932caff0ff746eab6f01bf08b70ac45.png"}}}"#.to_owned(),
+                )
+            } else {
+                (404, r#"{"code":-404,"message":"not found"}"#.to_owned())
+            }
+        });
+
+        let client = BiliClient::with_test_api_base(base);
+        let sess = BiliSession {
+            sessdata: "abc".into(),
+            bili_jct: "def".into(),
+            dede_user_id: "42".into(),
+            ..Default::default()
+        };
+        client.set_session(Some(sess.clone())).await;
+        assert_eq!(client.session().await.as_ref(), Some(&sess));
+        assert_eq!(
+            client.cookie_header().await.as_deref(),
+            Some("SESSDATA=abc; bili_jct=def; DedeUserID=42")
+        );
+
+        let (r1, r2, r3, r4) = tokio::join!(
+            client.ensure_wbi_key(),
+            client.ensure_wbi_key(),
+            client.ensure_wbi_key(),
+            client.ensure_wbi_key(),
+        );
+        let k1 = r1.unwrap();
+        assert_eq!(k1, r2.unwrap());
+        assert_eq!(k1, r3.unwrap());
+        assert_eq!(k1, r4.unwrap());
+        assert_eq!(nav_calls.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn wbi_rejection_invalidates_key_and_retries_once_and_resolves_cid() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        let nav_calls = Arc::new(AtomicUsize::new(0));
+        let playurl_calls = Arc::new(AtomicUsize::new(0));
+        let view_calls = Arc::new(AtomicUsize::new(0));
+        let nav_c = Arc::clone(&nav_calls);
+        let play_c = Arc::clone(&playurl_calls);
+        let view_c = Arc::clone(&view_calls);
+
+        let base = spawn_mock_http_server(6, move |path| {
+            if path.starts_with("/x/web-interface/view") {
+                view_c.fetch_add(1, Ordering::SeqCst);
+                (
+                    200,
+                    r#"{"code":0,"message":"0","data":{"bvid":"BV1retry","aid":10,"title":"T","pic":"","pages":[{"cid":7788,"page":1,"part":"P1","duration":120}]}}"#.to_owned(),
+                )
+            } else if path.starts_with("/x/web-interface/nav") {
+                nav_c.fetch_add(1, Ordering::SeqCst);
+                (
+                    200,
+                    r#"{"code":0,"message":"0","data":{"isLogin":false,"mid":0,"uname":"","face":"","wbi_img":{"img_url":"https://i0.hdslb.com/bfs/wbi/7cd084941338484aae1ad9425b84077c.png","sub_url":"https://i0.hdslb.com/bfs/wbi/4932caff0ff746eab6f01bf08b70ac45.png"}}}"#.to_owned(),
+                )
+            } else if path.starts_with("/x/player/wbi/playurl") {
+                let n = play_c.fetch_add(1, Ordering::SeqCst);
+                if n == 0 {
+                    (
+                        200,
+                        r#"{"code":-352,"message":"风控校验失败","data":null}"#.to_owned(),
+                    )
+                } else {
+                    (
+                        200,
+                        r#"{"code":0,"message":"0","data":{"dash":{"audio":[{"id":30280,"base_url":"https://cdn.example/ok.m4s","bandwidth":192000,"mime_type":"audio/mp4","codecs":"mp4a.40.2"}]}}}"#.to_owned(),
+                    )
+                }
+            } else {
+                (404, r#"{"code":-404,"message":"not found"}"#.to_owned())
+            }
+        });
+
+        let client = BiliClient::with_test_api_base(base);
+        // `cid > 0` returns immediately without hitting `/view`.
+        assert_eq!(client.resolve_cid("BV1retry", 555).await.unwrap(), 555);
+        assert_eq!(view_calls.load(Ordering::SeqCst), 0);
+
+        // `cid == 0` resolves via `/view`, then `playurl` retries once after `-352`.
+        let stream = client.fetch_audio_stream("BV1retry", 0).await.unwrap();
+        assert_eq!(stream.quality_id, 30280);
+        assert_eq!(view_calls.load(Ordering::SeqCst), 1);
+        assert_eq!(nav_calls.load(Ordering::SeqCst), 2);
+        assert_eq!(playurl_calls.load(Ordering::SeqCst), 2);
     }
 }
