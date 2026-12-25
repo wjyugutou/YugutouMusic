@@ -32,7 +32,10 @@ pub fn App() -> impl IntoElement {
     app_window()
         .id("main")
         .title("鱼骨头播放器")
-        .default_size(Size::new(px(1280.0), px(800.0)))
+        .default_size(Size::new(
+            px(layout::DEFAULT_WINDOW_WIDTH as f32),
+            px(layout::DEFAULT_WINDOW_HEIGHT as f32),
+        ))
         .attributes(window_attrs)
         .content(move || {
             desktop_tray::setup_desktop_tray(store.clone());

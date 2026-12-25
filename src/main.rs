@@ -22,7 +22,10 @@ fn main() -> impl std::process::Termination {
             title: "鱼骨头播放器".to_owned(),
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             app_id: "com.apm.music".to_owned(),
-            size: (1080, 720),
+            size: (
+                YugutouMusic::layout::DEFAULT_WINDOW_WIDTH as i32,
+                YugutouMusic::layout::DEFAULT_WINDOW_HEIGHT as i32,
+            ),
             ..Default::default()
         },
     )

@@ -201,7 +201,9 @@ impl AppStore {
 
         // Windows/Linux NSH backends use ureq without `win-system-proxy`; route
         // updater requests through `apm-core`'s reqwest client (with `system-proxy`)
-        // so OS proxy settings and env vars are honored. macOS uses NSURLSession.
+        // so OS proxy settings and env vars are honored.
+        // Android uses Java's `HttpURLConnection` (`nsh-platform-android/src/net.rs`),
+        // and macOS uses `NSURLSession`, both honoring system proxy settings natively.
         #[cfg(any(target_os = "windows", target_os = "linux"))]
         nsh_core::runtime::set_updater_transport(apm_core::updater_http::get);
 

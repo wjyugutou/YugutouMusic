@@ -1,11 +1,11 @@
 //! 鱼骨头播放器 — Adaptive cross-platform UI matching Stitch design `9245064771937931982`.
 //!
-//! Two responsive shells across three density tiers:
+//! Two responsive shells across three layout tiers:
 //! 1. Widescreen Dual-Column Shell:
-//!    - Windows Desktop (`Density::Desktop`, 48px rows, collapsible lyrics drawer, bottom player bar)
-//!    - BYD Seal 06EV 12.8" DiLink 100 (`Density::Driving`, low-glare, ≥60px controls, zero text inputs)
+//!    - Windows Desktop (`ResolvedLayout::Desktop`, 48px rows, collapsible lyrics drawer, bottom player bar)
+//!    - BYD Seal 06EV 12.8" DiLink 100 (`ResolvedLayout::Car`, low-glare, ≥60px controls, zero text inputs)
 //! 2. Narrow Single-Column Shell:
-//!    - Android Mobile (`Density::Touch`, 56px rows, horizontal folder pills, mini-player + full-screen sheet)
+//!    - Android Mobile (`ResolvedLayout::Mobile`, 56px rows, horizontal folder pills, mini-player + full-screen sheet)
 
 mod account;
 mod car;
@@ -20,7 +20,7 @@ use apm_core::PlayMode;
 use nsh_core::prelude::*;
 
 use crate::icons::Icon;
-use crate::layout::DeviceLayout;
+use crate::layout::ResolvedLayout;
 use crate::store::AppStore;
 use crate::theme_tokens::{
     EASE_DECEL, MOTION_SHEET_MS, bg_surface, effective_duration, on_surface,
@@ -67,7 +67,7 @@ pub fn render_root(store: AppStore) -> impl IntoElement {
         move || {
             !s.ui.show_account_panel.get()
                 && s.ui.show_mobile_sheet.get()
-                && r() == DeviceLayout::Mobile
+                && r() == ResolvedLayout::Mobile
         }
     };
 
@@ -114,7 +114,7 @@ pub fn render_root(store: AppStore) -> impl IntoElement {
                         let r_car = r_body.clone();
                         let r_desk = r_body.clone();
                         when(
-                            move || r_car() == DeviceLayout::Car,
+                            move || r_car() == ResolvedLayout::Car,
                             move || render_car_layout(s_car.clone()),
                         )
                         .otherwise(move || {
@@ -122,7 +122,7 @@ pub fn render_root(store: AppStore) -> impl IntoElement {
                             let s_m = s_mob.clone();
                             let r_d = r_desk.clone();
                             when(
-                                move || r_d() == DeviceLayout::Desktop,
+                                move || r_d() == ResolvedLayout::Desktop,
                                 move || render_desktop_layout(s_d.clone()),
                             )
                             .otherwise(move || render_mobile_layout(s_m.clone()))
@@ -131,7 +131,7 @@ pub fn render_root(store: AppStore) -> impl IntoElement {
                 ),
         )
         .child(when(
-            move || !s_sheet_vis.ui.show_account_panel.get() && r_sheet() == DeviceLayout::Mobile,
+            move || !s_sheet_vis.ui.show_account_panel.get() && r_sheet() == ResolvedLayout::Mobile,
             move || render_mobile_fullscreen_sheet(s_sheet_body.clone()),
         ))
 }

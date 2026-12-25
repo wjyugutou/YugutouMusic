@@ -1,9 +1,10 @@
 //! APM 收藏夹播放器 — Stitch Design System tokens (project `9245064771937931982`).
 //!
-//! Dark-first, low-glare Ocean Cyan palette shared across all three density tiers:
+//! Dark-first, low-glare Ocean Cyan palette shared across all three layout tiers
+//! (metrics live in `crate::layout::LayoutMetrics`):
 //! - Desktop (Windows): compact, high-density productivity (48px rows)
-//! - Touch (Android): one-handed thumb comfort (56px rows)
-//! - Driving (BYD Seal 06EV 12.8" DiLink 100): oversized ≥60px targets & +30% type
+//! - Mobile (Android): one-handed thumb comfort (56px rows)
+//! - Car (BYD Seal 06EV 12.8" DiLink 100): oversized ≥60px targets & +30% type
 
 use nsh_core::TransformKind;
 use nsh_core::prelude::*;
@@ -185,73 +186,11 @@ pub fn error_hsla() -> Hsla {
 }
 
 // ============================================================================
-// Three-tier Density axis
-// ============================================================================
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Density {
-    /// Windows Desktop: compact, high-density productivity.
-    Desktop,
-    /// Android Mobile: one-handed touch comfort.
-    Touch,
-    /// BYD Seal 06EV 12.8" DiLink 100: low-glare, ≥60px targets, +30% type.
-    Driving,
-}
-
-impl Density {
-    pub const fn row_min_height(self) -> f32 {
-        match self {
-            Self::Desktop => 48.0,
-            Self::Touch => 56.0,
-            Self::Driving => 76.0,
-        }
-    }
-
-    pub const fn cover_thumb_size(self) -> f32 {
-        match self {
-            Self::Desktop => 36.0,
-            Self::Touch => 44.0,
-            Self::Driving => 54.0,
-        }
-    }
-
-    pub const fn title_size(self) -> f32 {
-        match self {
-            Self::Desktop => 14.0,
-            Self::Touch => 15.0,
-            Self::Driving => 19.0,
-        }
-    }
-
-    pub const fn subtitle_size(self) -> f32 {
-        match self {
-            Self::Desktop => 12.0,
-            Self::Touch => 13.0,
-            Self::Driving => 15.0,
-        }
-    }
-}
-
-// ============================================================================
 // Cover art & Equalizer indicators
 // ============================================================================
 
-/// Normalizes Bilibili cover URLs (upgrading `http://` to `https://` for safer loading).
-pub fn normalize_cover_url(raw: &str) -> String {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return String::new();
-    }
-    if let Some(rest) = trimmed.strip_prefix("//") {
-        format!("https://{rest}")
-    } else if let Some(rest) = trimmed.strip_prefix("http://") {
-        format!("https://{rest}")
-    } else {
-        trimmed.to_owned()
-    }
-}
-
 /// Rounded album/video cover art with graceful fallback glyph when URL is absent.
+/// Cover URLs are already normalized to HTTPS by `apm-core`.
 pub fn cover_art_reactive(
     cover_url: impl Fn() -> String + Clone + 'static,
     size_pt: f32,
@@ -278,7 +217,7 @@ pub fn cover_art_reactive(
                 move || !url_check().is_empty(),
                 move || {
                     let u = url_img.clone();
-                    image(move || normalize_cover_url(&u()))
+                    image(move || u())
                         .w(px(size_pt))
                         .h(px(size_pt))
                         .object_fit(ResizeMode::Cover)

@@ -3,7 +3,7 @@
 use nsh_core::prelude::*;
 
 use crate::icons::{Icon, icon};
-use crate::layout::DeviceLayout;
+use crate::layout::{DeviceLayout, ResolvedLayout};
 use crate::store::AppStore;
 use crate::theme_tokens::{
     bg_surface, bg_surface_container, bg_surface_high, bg_surface_high_hover, bg_surface_low,
@@ -15,7 +15,7 @@ use super::components::{primary_pill_btn, secondary_pill_btn};
 
 pub(super) fn render_account_panel(
     store: AppStore,
-    resolved: impl Fn() -> DeviceLayout + Clone + 'static,
+    resolved: impl Fn() -> ResolvedLayout + Clone + 'static,
 ) -> impl IntoElement {
     let s_back = store.clone();
     on_back_press(move || {
@@ -48,13 +48,7 @@ pub(super) fn render_account_panel(
     scroll().flex_1().bg(bg_surface()).child(
         view()
             .flex_col()
-            .p(move || {
-                px(if r_pad() == DeviceLayout::Mobile {
-                    14.0
-                } else {
-                    24.0
-                })
-            })
+            .p(move || px(r_pad().metrics().settings_padding))
             .gap(px(16.0))
             .child(
                 settings_card("B站账号登录")
@@ -74,7 +68,7 @@ pub(super) fn render_account_panel(
                             .flex_wrap()
                             .gap_2()
                             .child(
-                                when(move || r_login_btn() == DeviceLayout::Mobile, {
+                                when(move || r_login_btn() == ResolvedLayout::Mobile, {
                                     let s_app = s_app_start.clone();
                                     move || {
                                         let s = s_app.clone();
@@ -109,7 +103,7 @@ pub(super) fn render_account_panel(
                             let s_d = s_qr_body.clone();
                             let r_m = r_qr_layout.clone();
                             when(
-                                move || r_m() == DeviceLayout::Mobile,
+                                move || r_m() == ResolvedLayout::Mobile,
                                 move || render_mobile_login_card(s_m.clone()),
                             )
                             .otherwise(move || render_desktop_login_card(s_d.clone()))

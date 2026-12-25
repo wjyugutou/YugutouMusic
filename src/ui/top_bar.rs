@@ -3,7 +3,7 @@
 use nsh_core::prelude::*;
 
 use crate::icons::{Icon, brand_logo, icon};
-use crate::layout::DeviceLayout;
+use crate::layout::ResolvedLayout;
 use crate::store::AppStore;
 use crate::theme_tokens::{
     bg_surface_high, bg_surface_high_hover, bg_surface_low, on_surface, on_surface_variant,
@@ -12,53 +12,31 @@ use crate::theme_tokens::{
 
 pub(super) fn render_top_bar(
     store: AppStore,
-    resolved: impl Fn() -> DeviceLayout + Clone + 'static,
+    resolved: impl Fn() -> ResolvedLayout + Clone + 'static,
 ) -> impl IntoElement {
-    let r_brand = resolved.clone();
-    let r_brand_sz = resolved.clone();
     let r_sub = resolved.clone();
-    let r_pad_x = resolved.clone();
-    let r_pad_y = resolved.clone();
-    let r_bar_gap = resolved.clone();
-    let r_left_gap = resolved.clone();
-    let r_mode_px = resolved.clone();
-    let r_mode_py = resolved.clone();
-    let r_mode_rad = resolved.clone();
-    let r_mode_sz = resolved.clone();
-    let r_acct_px = resolved.clone();
-    let r_acct_py = resolved.clone();
-    let r_acct_sz = resolved.clone();
-    let r_icon_sz = resolved;
-
+    let m = move || resolved().metrics();
     let s_status = store.clone();
     let s_mode = store.clone();
     let s_mode_lbl = store.clone();
     let s_acct = store.clone();
-    let s_acct_lbl = store.clone();
+    let s_acct_lbl = store;
 
     view()
         .flex_row()
         .items_center()
         .justify_between()
-        .px(move || {
-            px(match r_pad_x() {
-                DeviceLayout::Car => 24.0,
-                DeviceLayout::Desktop => 20.0,
-                _ => 12.0,
-            })
+        .px({
+            let m = m.clone();
+            move || px(m().top_bar_px)
         })
-        .py(move || {
-            px(match r_pad_y() {
-                DeviceLayout::Car => 14.0,
-                DeviceLayout::Desktop => 11.0,
-                _ => 10.0,
-            })
+        .py({
+            let m = m.clone();
+            move || px(m().top_bar_py)
         })
-        .gap(move || {
-            px(match r_bar_gap() {
-                DeviceLayout::Mobile => 8.0,
-                _ => 12.0,
-            })
+        .gap({
+            let m = m.clone();
+            move || px(m().top_bar_gap)
         })
         .border_b_1()
         .border_color(outline_variant())
@@ -68,17 +46,14 @@ pub(super) fn render_top_bar(
                 .flex_1()
                 .flex_row()
                 .items_center()
-                .gap(move || {
-                    px(match r_left_gap() {
-                        DeviceLayout::Mobile => 8.0,
-                        _ => 12.0,
-                    })
+                .gap({
+                    let m = m.clone();
+                    move || px(m().top_bar_left_gap)
                 })
                 .overflow_hidden()
-                .child(brand_logo(move || match r_icon_sz() {
-                    DeviceLayout::Car => 46.0,
-                    DeviceLayout::Desktop => 36.0,
-                    _ => 34.0,
+                .child(brand_logo({
+                    let m = m.clone();
+                    move || m().brand_logo_size
                 }))
                 .child(
                     view()
@@ -88,23 +63,20 @@ pub(super) fn render_top_bar(
                         .gap(px(2.0))
                         .overflow_hidden()
                         .child(
-                            text(move || match r_brand() {
-                                DeviceLayout::Car => "海豹06EV 车机",
-                                _ => "鱼骨头播放器",
+                            text({
+                                let m = m.clone();
+                                move || m().brand_title
                             })
-                            .text_size(move || {
-                                px(match r_brand_sz() {
-                                    DeviceLayout::Car => 20.0,
-                                    DeviceLayout::Desktop => 16.0,
-                                    _ => 15.5,
-                                })
+                            .text_size({
+                                let m = m.clone();
+                                move || px(m().brand_title_size)
                             })
                             .font_weight(FontWeight::BOLD)
                             .text_color(on_surface())
                             .truncate(),
                         )
                         .child(when(
-                            move || r_sub() == DeviceLayout::Desktop,
+                            move || r_sub() == ResolvedLayout::Desktop,
                             move || {
                                 text(move || s_status.status_message.get())
                                     .text_size(px(12.0))
@@ -126,26 +98,17 @@ pub(super) fn render_top_bar(
                             .flex_row()
                             .items_center()
                             .gap(px(5.0))
-                            .px(move || {
-                                px(match r_mode_px() {
-                                    DeviceLayout::Car => 18.0,
-                                    DeviceLayout::Desktop => 12.0,
-                                    _ => 10.0,
-                                })
+                            .px({
+                                let m = m.clone();
+                                move || px(m().mode_btn_px)
                             })
-                            .py(move || {
-                                px(match r_mode_py() {
-                                    DeviceLayout::Car => 14.0,
-                                    DeviceLayout::Desktop => 8.0,
-                                    _ => 7.0,
-                                })
+                            .py({
+                                let m = m.clone();
+                                move || px(m().mode_btn_py)
                             })
-                            .rounded(move || {
-                                px(if r_mode_rad() == DeviceLayout::Car {
-                                    12.0
-                                } else {
-                                    10.0
-                                })
+                            .rounded({
+                                let m = m.clone();
+                                move || px(m().mode_btn_radius)
                             })
                             .bg(bg_surface_high())
                             .border_1()
@@ -163,12 +126,9 @@ pub(super) fn render_top_bar(
                                 text(move || {
                                     format!("视图:{}", s_mode_lbl.layout_mode.get().label())
                                 })
-                                .text_size(move || {
-                                    px(match r_mode_sz() {
-                                        DeviceLayout::Car => 15.0,
-                                        DeviceLayout::Desktop => 13.0,
-                                        _ => 12.0,
-                                    })
+                                .text_size({
+                                    let m = m.clone();
+                                    move || px(m().mode_btn_text_size)
                                 })
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(on_surface()),
@@ -180,19 +140,13 @@ pub(super) fn render_top_bar(
                         .flex_row()
                         .items_center()
                         .gap(px(5.0))
-                        .px(move || {
-                            px(match r_acct_px() {
-                                DeviceLayout::Car => 18.0,
-                                DeviceLayout::Desktop => 12.0,
-                                _ => 11.0,
-                            })
+                        .px({
+                            let m = m.clone();
+                            move || px(m().acct_btn_px)
                         })
-                        .py(move || {
-                            px(match r_acct_py() {
-                                DeviceLayout::Car => 14.0,
-                                DeviceLayout::Desktop => 8.0,
-                                _ => 7.0,
-                            })
+                        .py({
+                            let m = m.clone();
+                            move || px(m().acct_btn_py)
                         })
                         .rounded_full()
                         .bg(secondary_container())
@@ -224,13 +178,7 @@ pub(super) fn render_top_bar(
                                 }
                             })
                             .max_w(px(120.0))
-                            .text_size(move || {
-                                px(match r_acct_sz() {
-                                    DeviceLayout::Car => 15.0,
-                                    DeviceLayout::Desktop => 13.0,
-                                    _ => 12.5,
-                                })
-                            })
+                            .text_size(move || px(m().acct_btn_text_size))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(on_surface())
                             .truncate(),

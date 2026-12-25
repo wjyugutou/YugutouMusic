@@ -5,16 +5,17 @@ use nsh_core::prelude::*;
 
 use crate::format::format_duration;
 use crate::icons::{Icon, icon, icon_reactive};
+use crate::layout::ResolvedLayout;
 use crate::store::{AppStore, MobileTab};
 use crate::theme_tokens::{
-    Density, EASE_DECEL, MOTION_ENTER_MS, MOTION_SHEET_MS, MOTION_STATE_MS, bg_surface,
-    bg_surface_container, bg_surface_high, bg_surface_high_hover, bg_surface_highest,
-    bg_surface_low, cover_art_reactive, effective_duration, on_primary_hsla, on_surface,
-    on_surface_hsla, on_surface_variant, on_surface_variant_hsla, outline_variant, primary,
-    primary_hsla, secondary_container, secondary_container_hover,
+    EASE_DECEL, MOTION_SHEET_MS, MOTION_STATE_MS, bg_surface, bg_surface_container,
+    bg_surface_high, bg_surface_high_hover, bg_surface_highest, bg_surface_low, cover_art_reactive,
+    effective_duration, on_primary_hsla, on_surface, on_surface_hsla, on_surface_variant,
+    on_surface_variant_hsla, outline_variant, primary, primary_hsla, secondary_container,
+    secondary_container_hover,
 };
 
-use super::components::{LyricsVariant, icon_btn, lyrics_view, progress_slider};
+use super::components::{LyricsVariant, MediaStageSpec, icon_btn, media_stage, progress_slider};
 use super::folders::{
     render_folder_import_box, render_folder_list, render_horizontal_folder_pills,
 };
@@ -77,11 +78,11 @@ pub(super) fn render_mobile_layout(store: AppStore) -> impl IntoElement {
                         .flex_col()
                         .p_4()
                         .gap_3()
-                        .child(render_tracks_toolbar(s_list.clone(), Density::Touch))
+                        .child(render_tracks_toolbar(s_list.clone(), ResolvedLayout::Mobile))
                         .child(
                             scroll()
                                 .flex_1()
-                                .child(render_track_list(s_list.clone(), Density::Touch)),
+                                .child(render_track_list(s_list.clone(), ResolvedLayout::Mobile)),
                         )
                 })
             }),
@@ -388,11 +389,6 @@ fn render_mobile_player_content(store: AppStore, show_collapse: bool) -> impl In
     let s_close = store.clone();
     let s_mode_btn = store.clone();
     let s_mode_lbl = store.clone();
-    let s_lyr_vis = store.clone();
-    let s_cover = store.clone();
-    let s_title = store.clone();
-    let s_artist = store.clone();
-    let s_lt = store.clone();
     let s_pos = store.clone();
     let s_dur = store.clone();
     let s_loop = store.clone();
@@ -466,164 +462,24 @@ fn render_mobile_player_content(store: AppStore, show_collapse: bool) -> impl In
                         ),
                 ),
         )
-        .child({
-            let s_cov_op = s_lyr_vis.clone();
-            let s_cov_ty = s_lyr_vis.clone();
-            let s_cov_sc = s_lyr_vis.clone();
-            let s_cov_pe = s_lyr_vis.clone();
-            let s_cov_play = store.clone();
-            let s_lyr_op = s_lyr_vis.clone();
-            let s_lyr_ty = s_lyr_vis.clone();
-            let s_lyr_sc = s_lyr_vis.clone();
-            let s_lyr_pe = s_lyr_vis;
-
-            view()
-                .relative()
-                .flex_1()
-                .overflow_hidden()
-                .child({
-                    let s_c = s_cover;
-                    let s_t = s_title;
-                    let s_a = s_artist;
-                    view()
-                        .absolute()
-                        .top(px(0.0))
-                        .bottom(px(0.0))
-                        .left(px(0.0))
-                        .right(px(0.0))
-                        .flex_col()
-                        .items_center()
-                        .justify_center()
-                        .gap(px(20.0))
-                        .origin_center()
-                        .transition_all()
-                        .duration(move || effective_duration(220.0))
-                        .ease_bezier(EASE_DECEL.0, EASE_DECEL.1, EASE_DECEL.2, EASE_DECEL.3)
-                        .opacity(move || {
-                            if !s_cov_op.ui.show_mobile_lyrics.get() {
-                                1.0_f32
-                            } else {
-                                0.0_f32
-                            }
-                        })
-                        .translate_y(move || {
-                            if !s_cov_ty.ui.show_mobile_lyrics.get() {
-                                px(0.0)
-                            } else {
-                                px(12.0)
-                            }
-                        })
-                        .scale(move || {
-                            if !s_cov_sc.ui.show_mobile_lyrics.get() {
-                                1.0_f32
-                            } else {
-                                0.98_f32
-                            }
-                        })
-                        .pointer_events(move || {
-                            if !s_cov_pe.ui.show_mobile_lyrics.get() {
-                                PointerEvents::Auto
-                            } else {
-                                PointerEvents::None
-                            }
-                        })
-                        .child(
-                            view()
-                                .origin_center()
-                                .transition_transform()
-                                .duration(move || effective_duration(MOTION_ENTER_MS))
-                                .ease_bezier(EASE_DECEL.0, EASE_DECEL.1, EASE_DECEL.2, EASE_DECEL.3)
-                                .scale(move || {
-                                    if s_cov_play.is_playing.get() {
-                                        1.0_f32
-                                    } else {
-                                        0.94_f32
-                                    }
-                                })
-                                .child(cover_art_reactive(
-                                    move || {
-                                        s_c.current_track()
-                                            .map(|t| t.cover.clone())
-                                            .unwrap_or_default()
-                                    },
-                                    240.0,
-                                    20.0,
-                                    None,
-                                )),
-                        )
-                        .child(
-                            view()
-                                .flex_col()
-                                .items_center()
-                                .gap(px(6.0))
-                                .max_w_full()
-                                .child(
-                                    text(move || {
-                                        let clean = s_t.clean_titles.get();
-                                        s_t.current_track()
-                                            .map(|t| t.display_title(clean).to_owned())
-                                            .unwrap_or_else(|| "尚未播放".into())
-                                    })
-                                    .text_size(px(24.0))
-                                    .font_weight(FontWeight::BOLD)
-                                    .text_color(on_surface())
-                                    .truncate(),
-                                )
-                                .child(
-                                    text(move || {
-                                        s_a.current_track()
-                                            .map(|t| t.artist.clone())
-                                            .unwrap_or_else(|| "从歌单中选择歌曲".into())
-                                    })
-                                    .text_size(px(14.0))
-                                    .text_color(on_surface_variant())
-                                    .truncate(),
-                                ),
-                        )
-                })
-                .child(
-                    view()
-                        .absolute()
-                        .top(px(0.0))
-                        .bottom(px(0.0))
-                        .left(px(0.0))
-                        .right(px(0.0))
-                        .flex_col()
-                        .origin_center()
-                        .transition_all()
-                        .duration(move || effective_duration(220.0))
-                        .ease_bezier(EASE_DECEL.0, EASE_DECEL.1, EASE_DECEL.2, EASE_DECEL.3)
-                        .opacity(move || {
-                            if s_lyr_op.ui.show_mobile_lyrics.get() {
-                                1.0_f32
-                            } else {
-                                0.0_f32
-                            }
-                        })
-                        .translate_y(move || {
-                            if s_lyr_ty.ui.show_mobile_lyrics.get() {
-                                px(0.0)
-                            } else {
-                                px(12.0)
-                            }
-                        })
-                        .scale(move || {
-                            if s_lyr_sc.ui.show_mobile_lyrics.get() {
-                                1.0_f32
-                            } else {
-                                0.98_f32
-                            }
-                        })
-                        .pointer_events(move || {
-                            if s_lyr_pe.ui.show_mobile_lyrics.get() {
-                                PointerEvents::Auto
-                            } else {
-                                PointerEvents::None
-                            }
-                        })
-                        .child(lyrics_view(s_lt, LyricsVariant::Mobile)),
-                )
-        })
+        .child(media_stage(
+            store.clone(),
+            store.ui.show_mobile_lyrics,
+            MediaStageSpec {
+                cover_size: 240.0,
+                cover_radius: 20.0,
+                stage_gap: 20.0,
+                title_gap: 6.0,
+                title_size: 24.0,
+                subtitle_size: 14.0,
+                stage_duration_ms: 220.0,
+                hidden_translate_y: 12.0,
+                show_quality: false,
+                empty_title: "尚未播放",
+                empty_subtitle: "从歌单中选择歌曲",
+                lyrics_variant: LyricsVariant::Mobile,
+            },
+        ))
         .child(
             view()
                 .flex_col()

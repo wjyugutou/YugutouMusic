@@ -6,17 +6,18 @@ use nsh_core::prelude::*;
 
 use crate::format::format_duration;
 use crate::icons::{Icon, icon};
+use crate::layout::ResolvedLayout;
 use crate::store::AppStore;
 use crate::theme_tokens::{
-    Density, bg_surface_high, bg_surface_high_hover, bg_surface_highest, bg_surface_hover,
-    bg_surface_low, cover_art_reactive, on_surface, on_surface_variant, on_surface_variant_hsla,
-    outline_hover, outline_variant, placeholder_hsla, primary, primary_hover, primary_hsla,
-    secondary_container, secondary_container_hover,
+    bg_surface_high, bg_surface_high_hover, bg_surface_highest, bg_surface_hover, bg_surface_low,
+    cover_art_reactive, on_surface, on_surface_variant, on_surface_variant_hsla, outline_hover,
+    outline_variant, placeholder_hsla, primary, primary_hover, primary_hsla, secondary_container,
+    secondary_container_hover,
 };
 
 use super::components::{icon_btn, primary_pill_btn};
 
-pub(super) fn render_tracks_toolbar(store: AppStore, density: Density) -> impl IntoElement {
+pub(super) fn render_tracks_toolbar(store: AppStore, layout: ResolvedLayout) -> impl IntoElement {
     let s_title = store.clone();
     let s_count = store.clone();
     let s_clean = store.clone();
@@ -25,7 +26,7 @@ pub(super) fn render_tracks_toolbar(store: AppStore, density: Density) -> impl I
     let s_search_v = store.clone();
     let s_search_c = store.clone();
 
-    let is_desktop_d = density == Density::Desktop;
+    let m = layout.metrics();
 
     view()
         .flex_col()
@@ -49,7 +50,7 @@ pub(super) fn render_tracks_toolbar(store: AppStore, density: Density) -> impl I
                                     .map(|f| f.title)
                                     .unwrap_or_else(|| "歌曲列表".into())
                             })
-                            .text_size(px(if is_desktop_d { 24.0 } else { 18.0 }))
+                            .text_size(px(m.toolbar_title_size))
                             .font_weight(FontWeight::BOLD)
                             .text_color(on_surface()),
                         )
@@ -129,17 +130,18 @@ pub(super) fn render_tracks_toolbar(store: AppStore, density: Density) -> impl I
         )
 }
 
-pub(super) fn render_track_list(store: AppStore, density: Density) -> impl IntoElement {
+pub(super) fn render_track_list(store: AppStore, layout: ResolvedLayout) -> impl IntoElement {
     let s_empty = store.clone();
     let s_loading = store.clone();
     let s_items = store.clone();
     let s_row = store.clone();
-    let is_driving = density == Density::Driving;
-    let is_desktop_d = density == Density::Desktop;
+    let is_driving = layout == ResolvedLayout::Car;
+    let is_desktop_d = layout == ResolvedLayout::Desktop;
+    let m = layout.metrics();
 
     view()
         .flex_col()
-        .gap(px(if is_driving { 12.0 } else { 6.0 }))
+        .gap(px(m.track_list_outer_gap))
         .child(
             when(
                 move || !s_empty.has_filtered_tracks(),
@@ -159,7 +161,7 @@ pub(super) fn render_track_list(store: AppStore, density: Density) -> impl IntoE
                                     "当前列表为空 · 请先选择或导入 B站收藏夹"
                                 }
                             })
-                            .text_size(px(if is_driving { 18.0 } else { 14.0 }))
+                            .text_size(px(m.empty_text_size))
                             .text_color(on_surface_variant()),
                         )
                 },
@@ -169,7 +171,7 @@ pub(super) fn render_track_list(store: AppStore, density: Density) -> impl IntoE
                 let s_r = s_row.clone();
                 view()
                     .flex_col()
-                    .gap(px(if is_driving { 12.0 } else { 5.0 }))
+                    .gap(px(m.track_list_gap))
                     .child(each(
                         move || s_i.filtered_tracks(),
                         |t: &Track| t.id.clone(),
@@ -190,11 +192,11 @@ pub(super) fn render_track_list(store: AppStore, density: Density) -> impl IntoE
                                 .flex_row()
                                 .items_center()
                                 .justify_between()
-                                .min_h(px(density.row_min_height()))
-                                .px(px(if is_driving { 18.0 } else { 12.0 }))
-                                .py(px(if is_driving { 12.0 } else { 6.0 }))
-                                .gap(px(if is_driving { 16.0 } else { 12.0 }))
-                                .rounded(px(if is_driving { 14.0 } else { 10.0 }))
+                                .min_h(px(m.row_min_height))
+                                .px(px(m.row_px))
+                                .py(px(m.row_py))
+                                .gap(px(m.row_gap))
+                                .rounded(px(m.row_radius))
                                 .border_1()
                                 .border_color(move || {
                                     let active = s_brd.current_track_id.get().as_deref()
@@ -255,12 +257,12 @@ pub(super) fn render_track_list(store: AppStore, density: Density) -> impl IntoE
                                         .flex_1()
                                         .flex_row()
                                         .items_center()
-                                        .gap(px(if is_driving { 14.0 } else { 10.0 }))
+                                        .gap(px(m.cover_gap))
                                         .overflow_hidden()
                                         .child(cover_art_reactive(
                                             move || track_sig.get().cover,
-                                            density.cover_thumb_size(),
-                                            if is_driving { 10.0 } else { 6.0 },
+                                            m.cover_thumb_size,
+                                            m.cover_radius,
                                             Some(Box::new(move || {
                                                 let active = s_eq.current_track_id.get().as_deref()
                                                     == Some(&track_sig.get().id);
@@ -279,7 +281,7 @@ pub(super) fn render_track_list(store: AppStore, density: Density) -> impl IntoE
                                                         t.display_title(s_clean.clean_titles.get())
                                                             .to_owned()
                                                     })
-                                                    .text_size(px(density.title_size()))
+                                                    .text_size(px(m.title_size))
                                                     .font_weight(FontWeight::SEMIBOLD)
                                                     .text_color(move || {
                                                         let active = s_title_col
@@ -304,7 +306,7 @@ pub(super) fn render_track_list(store: AppStore, density: Density) -> impl IntoE
                                                             t.artist
                                                         }
                                                     })
-                                                    .text_size(px(density.subtitle_size()))
+                                                    .text_size(px(m.subtitle_size))
                                                     .text_color(on_surface_variant())
                                                     .truncate(),
                                                 ),
@@ -323,8 +325,8 @@ pub(super) fn render_track_list(store: AppStore, density: Density) -> impl IntoE
                                 })
                                 .child(
                                     text(move || format_duration(track_sig.get().duration_secs))
-                                        .w(px(if is_driving { 64.0 } else { 54.0 }))
-                                        .text_size(px(if is_driving { 16.0 } else { 12.5 }))
+                                        .w(px(m.duration_w))
+                                        .text_size(px(m.duration_size))
                                         .tabular_nums()
                                         .text_color(on_surface_variant()),
                                 )

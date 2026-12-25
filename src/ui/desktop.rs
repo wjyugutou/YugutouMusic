@@ -5,13 +5,14 @@ use nsh_core::prelude::*;
 
 use crate::format::{format_bytes, format_duration};
 use crate::icons::{Icon, icon, icon_reactive};
+use crate::layout::ResolvedLayout;
 use crate::store::AppStore;
 use crate::theme_tokens::{
-    Density, EASE_DECEL, MOTION_ENTER_MS, MOTION_EXIT_MS, MOTION_STATE_MS, bg_surface,
-    bg_surface_container, bg_surface_high, bg_surface_high_hover, bg_surface_hover, bg_surface_low,
-    cover_art_reactive, effective_duration, on_primary_hsla, on_surface, on_surface_hsla,
-    on_surface_variant, on_surface_variant_hsla, outline_hover, outline_variant, primary,
-    primary_hsla, secondary_container, secondary_container_hover, tertiary_hsla,
+    EASE_DECEL, MOTION_ENTER_MS, MOTION_EXIT_MS, MOTION_STATE_MS, bg_surface, bg_surface_container,
+    bg_surface_high, bg_surface_high_hover, bg_surface_hover, bg_surface_low, cover_art_reactive,
+    effective_duration, on_primary_hsla, on_surface, on_surface_hsla, on_surface_variant,
+    on_surface_variant_hsla, outline_hover, outline_variant, primary, primary_hsla,
+    secondary_container, secondary_container_hover, tertiary_hsla,
 };
 
 use super::components::{LyricsVariant, icon_btn, lyrics_view, progress_slider, volume_slider};
@@ -128,12 +129,12 @@ pub(super) fn render_desktop_layout(store: AppStore) -> impl IntoElement {
                         .py(px(20.0))
                         .gap_4()
                         .overflow_hidden()
-                        .child(render_tracks_toolbar(store.clone(), Density::Desktop))
+                        .child(render_tracks_toolbar(store.clone(), ResolvedLayout::Desktop))
                         .child(render_desktop_table_header())
                         .child(
                             scroll()
                                 .flex_1()
-                                .child(render_track_list(store.clone(), Density::Desktop)),
+                                .child(render_track_list(store.clone(), ResolvedLayout::Desktop)),
                         ),
                 )
                 .child({

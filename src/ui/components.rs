@@ -7,9 +7,10 @@ use crate::format::lyric_source_label;
 use crate::icons::{Icon, icon};
 use crate::store::{AppStore, LyricsState};
 use crate::theme_tokens::{
-    MOTION_STATE_MS, bg_surface_container, bg_surface_high, bg_surface_high_hover,
-    bg_surface_hover, effective_duration, on_primary, on_primary_hsla, on_surface,
-    on_surface_variant, outline_hover, outline_variant, primary, primary_hover, primary_hsla,
+    EASE_DECEL, MOTION_ENTER_MS, MOTION_STATE_MS, bg_surface_container, bg_surface_high,
+    bg_surface_high_hover, bg_surface_hover, cover_art_reactive, effective_duration, on_primary,
+    on_primary_hsla, on_surface, on_surface_variant, outline_hover, outline_variant, primary,
+    primary_hover, primary_hsla,
 };
 
 // ============================================================================
@@ -187,6 +188,167 @@ pub(super) fn icon_btn<C: IntoElement>(
         .active(|s| s.scale(0.95).opacity(0.82))
         .on_press(on_click)
         .child(content())
+}
+
+// ============================================================================
+// MEDIA STAGE (Shared Cover ↔ Lyrics crossfade stage for Car & Mobile)
+// ============================================================================
+
+#[derive(Debug, Clone, Copy)]
+pub(super) struct MediaStageSpec {
+    pub cover_size: f32,
+    pub cover_radius: f32,
+    pub stage_gap: f32,
+    pub title_gap: f32,
+    pub title_size: f32,
+    pub subtitle_size: f32,
+    pub stage_duration_ms: f32,
+    pub hidden_translate_y: f32,
+    pub show_quality: bool,
+    pub empty_title: &'static str,
+    pub empty_subtitle: &'static str,
+    pub lyrics_variant: LyricsVariant,
+}
+
+pub(super) fn media_stage(
+    store: AppStore,
+    show_lyrics: Signal<bool>,
+    spec: MediaStageSpec,
+) -> impl IntoElement {
+    let s_cover = store.clone();
+    let s_title = store.clone();
+    let s_artist = store.clone();
+    let s_play = store.clone();
+    let s_lyrics = store;
+
+    view()
+        .relative()
+        .flex_1()
+        .overflow_hidden()
+        .child(
+            view()
+                .absolute()
+                .top(px(0.0))
+                .bottom(px(0.0))
+                .left(px(0.0))
+                .right(px(0.0))
+                .flex_col()
+                .items_center()
+                .justify_center()
+                .gap(px(spec.stage_gap))
+                .origin_center()
+                .transition_all()
+                .duration(move || effective_duration(spec.stage_duration_ms))
+                .ease_bezier(EASE_DECEL.0, EASE_DECEL.1, EASE_DECEL.2, EASE_DECEL.3)
+                .opacity(move || if !show_lyrics.get() { 1.0_f32 } else { 0.0_f32 })
+                .translate_y(move || {
+                    if !show_lyrics.get() {
+                        px(0.0)
+                    } else {
+                        px(spec.hidden_translate_y)
+                    }
+                })
+                .scale(move || if !show_lyrics.get() { 1.0_f32 } else { 0.98_f32 })
+                .pointer_events(move || {
+                    if !show_lyrics.get() {
+                        PointerEvents::Auto
+                    } else {
+                        PointerEvents::None
+                    }
+                })
+                .child(
+                    view()
+                        .origin_center()
+                        .transition_transform()
+                        .duration(move || effective_duration(MOTION_ENTER_MS))
+                        .ease_bezier(EASE_DECEL.0, EASE_DECEL.1, EASE_DECEL.2, EASE_DECEL.3)
+                        .scale(move || {
+                            if s_play.is_playing.get() {
+                                1.0_f32
+                            } else {
+                                0.94_f32
+                            }
+                        })
+                        .child(cover_art_reactive(
+                            move || {
+                                s_cover
+                                    .current_track()
+                                    .map(|t| t.cover.clone())
+                                    .unwrap_or_default()
+                            },
+                            spec.cover_size,
+                            spec.cover_radius,
+                            None,
+                        )),
+                )
+                .child(
+                    view()
+                        .flex_col()
+                        .items_center()
+                        .gap(px(spec.title_gap))
+                        .max_w_full()
+                        .child(
+                            text(move || {
+                                let clean = s_title.clean_titles.get();
+                                s_title
+                                    .current_track()
+                                    .map(|t| t.display_title(clean).to_owned())
+                                    .unwrap_or_else(|| spec.empty_title.into())
+                            })
+                            .text_size(px(spec.title_size))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(on_surface())
+                            .truncate(),
+                        )
+                        .child(
+                            text(move || match s_artist.current_track() {
+                                Some(t) if spec.show_quality => {
+                                    let q = s_artist.quality_label.get();
+                                    if !q.is_empty() {
+                                        format!("{}  ·  {}", t.artist, q)
+                                    } else {
+                                        t.artist.clone()
+                                    }
+                                }
+                                Some(t) => t.artist.clone(),
+                                None => spec.empty_subtitle.into(),
+                            })
+                            .text_size(px(spec.subtitle_size))
+                            .text_color(on_surface_variant())
+                            .truncate(),
+                        ),
+                ),
+        )
+        .child(
+            view()
+                .absolute()
+                .top(px(0.0))
+                .bottom(px(0.0))
+                .left(px(0.0))
+                .right(px(0.0))
+                .flex_col()
+                .origin_center()
+                .transition_all()
+                .duration(move || effective_duration(spec.stage_duration_ms))
+                .ease_bezier(EASE_DECEL.0, EASE_DECEL.1, EASE_DECEL.2, EASE_DECEL.3)
+                .opacity(move || if show_lyrics.get() { 1.0_f32 } else { 0.0_f32 })
+                .translate_y(move || {
+                    if show_lyrics.get() {
+                        px(0.0)
+                    } else {
+                        px(spec.hidden_translate_y)
+                    }
+                })
+                .scale(move || if show_lyrics.get() { 1.0_f32 } else { 0.98_f32 })
+                .pointer_events(move || {
+                    if show_lyrics.get() {
+                        PointerEvents::Auto
+                    } else {
+                        PointerEvents::None
+                    }
+                })
+                .child(lyrics_view(s_lyrics, spec.lyrics_variant)),
+        )
 }
 
 // ============================================================================
