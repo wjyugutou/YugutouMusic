@@ -290,7 +290,12 @@ fn render_desktop_lyrics_drawer(store: AppStore) -> impl IntoElement {
                 .border_1()
                 .border_color(outline_variant())
                 .child(cover_art_reactive(
-                    move || s_cover.current_track().map(|t| t.cover).unwrap_or_default(),
+                    move || {
+                        s_cover
+                            .current_track()
+                            .map(|t| t.cover.clone())
+                            .unwrap_or_default()
+                    },
                     48.0,
                     8.0,
                     None,
@@ -319,7 +324,7 @@ fn render_desktop_lyrics_drawer(store: AppStore) -> impl IntoElement {
                                 let q = s_qual.quality_label.get();
                                 match s_artist.current_track() {
                                     Some(t) if !q.is_empty() => format!("{} · {}", t.artist, q),
-                                    Some(t) => t.artist,
+                                    Some(t) => t.artist.clone(),
                                     None => "B站音频收藏夹".into(),
                                 }
                             })
@@ -479,7 +484,12 @@ fn render_desktop_player_bar(store: AppStore) -> impl IntoElement {
                         .active(|s| s.opacity(0.75))
                         .on_press(move || s_open_lyr.show_lyrics_drawer.set(true))
                         .child(cover_art_reactive(
-                            move || s_cover.current_track().map(|t| t.cover).unwrap_or_default(),
+                            move || {
+                                s_cover
+                                    .current_track()
+                                    .map(|t| t.cover.clone())
+                                    .unwrap_or_default()
+                            },
                             44.0,
                             6.0,
                             None,

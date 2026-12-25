@@ -5,9 +5,10 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use apm_core::{
-    AudioCache, BiliClient, BiliSession, CacheStats, DeviceLayout, FavFolder, FolderSource,
-    Lyrics, LyricsCache, LyricsService, MAX_FOLDER_PAGES, PersistedState, PlayMode, PlayQueue,
-    QrCodeSession, QrPollStatus, Track, format_bytes, parse_fav_media_id,
+    ApmError, AudioCache, BiliClient, BiliSession, CacheStats, DeviceLayout, FavFolder,
+    FolderSource, Lyrics, LyricsCache, LyricsService, MAX_FOLDER_PAGES, PersistedState, PlayMode,
+    PlayQueue, QrCodeSession, QrMatrix, QrPollStatus, Track, encode_qr, format_bytes,
+    parse_fav_media_id,
 };
 use nsh_core::audio::{AudioEvent, PlayerSettings};
 use nsh_core::prelude::*;
@@ -46,6 +47,116 @@ pub enum LyricsState {
     Error(String),
 }
 
+/// Playback lifecycle state machine synchronized with `MediaSession`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PlaybackPhase {
+    Idle,
+    Preparing { track_id: String, auto_play: bool },
+    Buffering { track_id: String },
+    Playing { track_id: String },
+    Paused { track_id: String },
+    Failed { track_id: String, reason: String },
+}
+
+impl PlaybackPhase {
+    pub const fn is_playing(&self) -> bool {
+        matches!(self, Self::Playing { .. })
+    }
+
+    pub const fn is_buffering(&self) -> bool {
+        matches!(self, Self::Preparing { .. } | Self::Buffering { .. })
+    }
+
+    pub const fn media_state(&self) -> MediaSessionPlaybackState {
+        match self {
+            Self::Idle => MediaSessionPlaybackState::None,
+            Self::Playing { .. }
+            | Self::Buffering { .. }
+            | Self::Preparing {
+                auto_play: true, ..
+            } => MediaSessionPlaybackState::Playing,
+            Self::Preparing {
+                auto_play: false, ..
+            }
+            | Self::Paused { .. }
+            | Self::Failed { .. } => MediaSessionPlaybackState::Paused,
+        }
+    }
+}
+
+/// Lifecycle state for Bilibili QR / App deep-link login, holding a pre-encoded
+/// QR matrix so canvas repaints never re-encode the URL.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum QrLoginPhase {
+    Idle,
+    Generating {
+        message: String,
+    },
+    Ready {
+        session: QrCodeSession,
+        matrix: Option<Rc<QrMatrix>>,
+        message: String,
+    },
+    Scanned {
+        session: QrCodeSession,
+        matrix: Option<Rc<QrMatrix>>,
+        message: String,
+    },
+    Expired {
+        message: String,
+    },
+    Confirmed {
+        message: String,
+    },
+    Failed {
+        message: String,
+    },
+}
+
+impl QrLoginPhase {
+    pub const fn is_visible(&self) -> bool {
+        !matches!(self, Self::Idle)
+    }
+
+    pub fn session(&self) -> Option<&QrCodeSession> {
+        match self {
+            Self::Ready { session, .. } | Self::Scanned { session, .. } => Some(session),
+            _ => None,
+        }
+    }
+
+    pub fn matrix(&self) -> Option<Rc<QrMatrix>> {
+        match self {
+            Self::Ready { matrix, .. } | Self::Scanned { matrix, .. } => matrix.clone(),
+            _ => None,
+        }
+    }
+
+    pub fn message(&self) -> &str {
+        match self {
+            Self::Idle => "",
+            Self::Generating { message }
+            | Self::Ready { message, .. }
+            | Self::Scanned { message, .. }
+            | Self::Expired { message }
+            | Self::Confirmed { message }
+            | Self::Failed { message } => message.as_str(),
+        }
+    }
+}
+
+fn format_apm_error(action: &str, err: &ApmError) -> String {
+    if err.is_auth_expired() {
+        format!("{action}：B站登录态已过期，请重新扫码登录")
+    } else if err.is_rate_limited() {
+        format!("{action}：触发 B站请求限流，请稍后再试")
+    } else if err.is_wbi_rejected() {
+        format!("{action}：B站风控签名校验失败，请稍后重试或重新登录")
+    } else {
+        format!("{action}：{err}")
+    }
+}
+
 /// Central reactive store connecting `apm-core` (Bilibili API, WBI, audio cache, queue)
 /// to NSH reactive signals, `AudioPlayer`, `MediaSession`, and persistent `Storage`.
 #[derive(Clone)]
@@ -54,11 +165,12 @@ pub struct AppStore {
     pub folders: Signal<Vec<FavFolder>>,
     pub selected_folder_id: Signal<Option<u64>>,
     pub tracks: Signal<Vec<Track>>,
+    pub has_tracks: Signal<bool>,
+    pub current_track: Signal<Option<Rc<Track>>>,
     pub current_track_id: Signal<Option<String>>,
     pub search_query: Signal<String>,
     pub folder_input: Signal<String>,
-    pub qr_session: Signal<Option<QrCodeSession>>,
-    pub qr_status: Signal<String>,
+    pub qr_phase: Signal<QrLoginPhase>,
 
     pub play_mode: Signal<PlayMode>,
     pub layout_mode: Signal<DeviceLayout>,
@@ -71,12 +183,14 @@ pub struct AppStore {
     pub scrub_preview_secs: Signal<Option<u64>>,
     pub pre_mute_volume: Signal<f32>,
 
+    pub playback_phase: Signal<PlaybackPhase>,
     pub is_playing: Signal<bool>,
     pub is_buffering: Signal<bool>,
     pub position_secs: Signal<u64>,
     pub position_ms: Signal<u64>,
     pub duration_secs: Signal<u64>,
-    pub lyrics: Signal<Option<Lyrics>>,
+    pub lyrics: Signal<Option<Rc<Lyrics>>>,
+    pub active_lyric_index: Signal<Option<usize>>,
     pub lyrics_state: Signal<LyricsState>,
     pub volume: Signal<f32>,
     pub quality_label: Signal<String>,
@@ -86,19 +200,23 @@ pub struct AppStore {
     pub checking_update: Signal<bool>,
     pub status_message: Signal<String>,
     pub cache_stats: Signal<CacheStats>,
+    pub cached_keys: Signal<Rc<HashSet<String>>>,
 
     app_owner: Owner,
     client: BiliClient,
     cache: AudioCache,
     lyrics_service: LyricsService,
     queue: Rc<RefCell<PlayQueue>>,
+    queue_folder_id: Rc<Cell<Option<u64>>>,
     active_player: Rc<RefCell<Option<AudioPlayer>>>,
     playback_task: Rc<RefCell<Option<Spawned<()>>>>,
     lyrics_task: Rc<RefCell<Option<Spawned<()>>>>,
     qr_poll_task: Rc<RefCell<Option<Spawned<()>>>>,
     folder_load_task: Rc<RefCell<Option<Spawned<()>>>>,
+    folder_sync_task: Rc<RefCell<Option<Spawned<()>>>>,
     play_generation: Rc<Cell<u64>>,
     folder_load_generation: Rc<Cell<u64>>,
+    auth_generation: Rc<Cell<u64>>,
 }
 
 impl AppStore {
@@ -111,9 +229,21 @@ impl AppStore {
         let cache = AudioCache::new(base_dir.join("audio_cache"));
         let lyrics_service = LyricsService::new(LyricsCache::new(base_dir.join("lyrics_cache")));
         let cache_stats_val = cache.stats();
+        let initial_cached_keys = Rc::new(cache.list_cached_keys());
 
         let client = BiliClient::new(persisted.session.clone());
         let initial_tracks = persisted.cached_tracks.clone();
+        let initial_has_tracks = !initial_tracks.is_empty();
+        let initial_current_track = persisted
+            .last_track_id
+            .as_deref()
+            .and_then(|id| initial_tracks.iter().find(|t| t.id == id).cloned())
+            .map(Rc::new);
+        let initial_queue_folder_id = if initial_has_tracks {
+            persisted.last_folder_id
+        } else {
+            None
+        };
         let queue = PlayQueue::new(initial_tracks.clone(), persisted.play_mode);
 
         let store = Self {
@@ -121,11 +251,12 @@ impl AppStore {
             folders: signal(persisted.imported_folders.clone()),
             selected_folder_id: signal(persisted.last_folder_id),
             tracks: signal(initial_tracks),
+            has_tracks: signal(initial_has_tracks),
+            current_track: signal(initial_current_track),
             current_track_id: signal(persisted.last_track_id.clone()),
             search_query: signal(String::new()),
             folder_input: signal(String::new()),
-            qr_session: signal(None),
-            qr_status: signal(String::new()),
+            qr_phase: signal(QrLoginPhase::Idle),
             play_mode: signal(persisted.play_mode),
             layout_mode: signal(persisted.layout_mode),
             mobile_tab: signal(MobileTab::Favorites),
@@ -136,12 +267,14 @@ impl AppStore {
             show_mobile_lyrics: signal(false),
             scrub_preview_secs: signal(None),
             pre_mute_volume: signal(persisted.volume.clamp(0.05, 1.0)),
+            playback_phase: signal(PlaybackPhase::Idle),
             is_playing: signal(false),
             is_buffering: signal(false),
             position_secs: signal(0),
             position_ms: signal(0),
             duration_secs: signal(0),
             lyrics: signal(None),
+            active_lyric_index: signal(None),
             lyrics_state: signal(LyricsState::Idle),
             volume: signal(persisted.volume.clamp(0.0, 1.0)),
             quality_label: signal(String::new()),
@@ -151,18 +284,22 @@ impl AppStore {
             checking_update: signal(false),
             status_message: signal("就绪 · 可登录 B站同步收藏夹，或直接输入公开收藏夹 ID".into()),
             cache_stats: signal(cache_stats_val),
+            cached_keys: signal(initial_cached_keys),
             app_owner: Owner::current(),
             client,
             cache,
             lyrics_service,
             queue: Rc::new(RefCell::new(queue)),
+            queue_folder_id: Rc::new(Cell::new(initial_queue_folder_id)),
             active_player: Rc::new(RefCell::new(None)),
             playback_task: Rc::new(RefCell::new(None)),
             lyrics_task: Rc::new(RefCell::new(None)),
             qr_poll_task: Rc::new(RefCell::new(None)),
             folder_load_task: Rc::new(RefCell::new(None)),
+            folder_sync_task: Rc::new(RefCell::new(None)),
             play_generation: Rc::new(Cell::new(0)),
             folder_load_generation: Rc::new(Cell::new(0)),
+            auth_generation: Rc::new(Cell::new(0)),
         };
 
         store.install_media_session_handlers();
@@ -240,31 +377,80 @@ impl AppStore {
         }
     }
 
-    pub fn current_track(&self) -> Option<Track> {
-        let id = self.current_track_id.get()?;
-        self.tracks.get().into_iter().find(|t| t.id == id)
+    fn sync_has_tracks(&self) {
+        let next = !self.queue.borrow().is_empty()
+            || self.tracks.with_untracked(|list| !list.is_empty());
+        if self.has_tracks.get_untracked() != next {
+            self.has_tracks.set(next);
+        }
+    }
+
+    fn apply_playback_phase(&self, phase: PlaybackPhase) {
+        let is_playing = phase.is_playing();
+        let is_buffering = phase.is_buffering();
+        let media_state = phase.media_state();
+        self.playback_phase.set(phase);
+        if self.is_playing.get_untracked() != is_playing {
+            self.is_playing.set(is_playing);
+        }
+        if self.is_buffering.get_untracked() != is_buffering {
+            self.is_buffering.set(is_buffering);
+        }
+        set_media_playback_state(media_state);
+    }
+
+    fn sync_active_lyric_index(&self, pos_ms: u64) {
+        let next_idx = self
+            .lyrics
+            .with_untracked(|opt| opt.as_ref().and_then(|l| l.line_index_at(pos_ms)));
+        if self.active_lyric_index.get_untracked() != next_idx {
+            self.active_lyric_index.set(next_idx);
+        }
+    }
+
+    pub fn current_track(&self) -> Option<Rc<Track>> {
+        self.current_track.get()
     }
 
     pub fn selected_folder(&self) -> Option<FavFolder> {
         let id = self.selected_folder_id.get()?;
-        self.folders.get().into_iter().find(|f| f.id == id)
+        self.folders
+            .with(|list| list.iter().find(|f| f.id == id).cloned())
     }
 
-    pub fn filtered_tracks(&self) -> Vec<Track> {
-        let all = self.tracks.get();
+    pub fn has_filtered_tracks(&self) -> bool {
         let query = self.search_query.get();
         let q = query.trim().to_lowercase();
         if q.is_empty() {
-            return all;
+            return self.tracks.with(|list| !list.is_empty());
         }
-        all.into_iter()
-            .filter(|t| {
+        self.tracks.with(|list| {
+            list.iter().any(|t| {
                 t.title.to_lowercase().contains(&q)
                     || t.raw_title.to_lowercase().contains(&q)
                     || t.artist.to_lowercase().contains(&q)
                     || t.bvid.to_lowercase().contains(&q)
             })
-            .collect()
+        })
+    }
+
+    pub fn filtered_tracks(&self) -> Vec<Track> {
+        let query = self.search_query.get();
+        let q = query.trim().to_lowercase();
+        if q.is_empty() {
+            return self.tracks.get();
+        }
+        self.tracks.with(|all| {
+            all.iter()
+                .filter(|t| {
+                    t.title.to_lowercase().contains(&q)
+                        || t.raw_title.to_lowercase().contains(&q)
+                        || t.artist.to_lowercase().contains(&q)
+                        || t.bvid.to_lowercase().contains(&q)
+                })
+                .cloned()
+                .collect()
+        })
     }
 
     pub fn cycle_layout_mode(&self) {
@@ -308,7 +494,8 @@ impl AppStore {
             .unwrap_or_else(|| self.position_secs.get())
     }
 
-    pub fn set_volume(&self, volume: f32) {
+    /// Updates in-memory volume and active player without persisting to disk (for slider dragging).
+    pub fn set_volume_live(&self, volume: f32) {
         let next = volume.clamp(0.0, 1.0);
         if next > 0.001 {
             self.pre_mute_volume.set(next);
@@ -319,6 +506,11 @@ impl AppStore {
             settings.volume = next;
             player.set_settings(settings);
         }
+    }
+
+    /// Updates volume and persists it to storage (for buttons and slider release).
+    pub fn set_volume(&self, volume: f32) {
+        self.set_volume_live(volume);
         self.persist();
     }
 
@@ -351,15 +543,15 @@ impl AppStore {
         self.scrub_preview_secs.set(None);
         self.position_ms.set(target);
         self.position_secs.set(target / 1000);
+        self.sync_active_lyric_index(target);
         if let Some(player) = self.active_player.borrow().as_ref() {
             player.seek(Duration::from_millis(target));
         }
     }
 
-    /// Returns the currently active synced lyric line index based on `position_ms`.
+    /// Returns the currently active synced lyric line index.
     pub fn current_lyric_index(&self) -> Option<usize> {
-        let lyrics = self.lyrics.get()?;
-        lyrics.line_index_at(self.position_ms.get())
+        self.active_lyric_index.get()
     }
 
     /// Seeks playback to the timestamp of lyric line `idx` (accounting for `offset_ms`).
@@ -379,19 +571,11 @@ impl AppStore {
 
     /// Forces a fresh remote lyrics lookup for the current track, bypassing local cache.
     pub fn refresh_lyrics(&self) {
-        let Some(track_id) = self.current_track_id.get_untracked() else {
-            return;
-        };
-        let Some(track) = self
-            .tracks
-            .get_untracked()
-            .into_iter()
-            .find(|t| t.id == track_id)
-        else {
+        let Some(track) = self.current_track.get_untracked() else {
             return;
         };
         let play_gen = self.play_generation.get();
-        self.load_lyrics(track, play_gen, true);
+        self.load_lyrics((*track).clone(), play_gen, true);
     }
 
     fn load_lyrics(&self, track: Track, play_gen: u64, force_refresh: bool) {
@@ -399,6 +583,7 @@ impl AppStore {
             prev.cancel();
         }
         self.lyrics.set(None);
+        self.active_lyric_index.set(None);
         self.lyrics_state.set(LyricsState::Loading);
 
         let store = self.clone();
@@ -420,19 +605,23 @@ impl AppStore {
 
             match res {
                 Ok(Ok(Some(lyrics))) => {
-                    store.lyrics.set(Some(lyrics));
+                    store.lyrics.set(Some(Rc::new(lyrics)));
+                    store.sync_active_lyric_index(store.position_ms.get_untracked());
                     store.lyrics_state.set(LyricsState::Ready);
                 }
                 Ok(Ok(None)) => {
                     store.lyrics.set(None);
+                    store.active_lyric_index.set(None);
                     store.lyrics_state.set(LyricsState::NotFound);
                 }
                 Ok(Err(err)) => {
                     store.lyrics.set(None);
+                    store.active_lyric_index.set(None);
                     store.lyrics_state.set(LyricsState::Error(err.to_string()));
                 }
                 Err(err) => {
                     store.lyrics.set(None);
+                    store.active_lyric_index.set(None);
                     store.lyrics_state.set(LyricsState::Error(err.to_string()));
                 }
             }
@@ -472,7 +661,13 @@ impl AppStore {
             self.loading_folder.set(false);
             self.selected_folder_id.set(None);
             self.tracks.set(Vec::new());
-            self.queue.borrow_mut().replace_tracks(Vec::new(), None);
+            if self.playback_phase.get_untracked() == PlaybackPhase::Idle
+                && self.queue_folder_id.get() == Some(media_id)
+            {
+                self.queue.borrow_mut().replace_tracks(Vec::new(), None);
+                self.queue_folder_id.set(None);
+            }
+            self.sync_has_tracks();
         }
 
         self.status_message
@@ -503,7 +698,10 @@ impl AppStore {
 
     /// Opens the active QR login confirmation URL in the installed Bilibili mobile App.
     pub fn open_qr_in_bilibili_app(&self) {
-        let Some(qr) = self.qr_session.get_untracked() else {
+        let Some(qr) = self
+            .qr_phase
+            .with_untracked(|phase| phase.session().cloned())
+        else {
             self.start_app_login();
             return;
         };
@@ -513,23 +711,56 @@ impl AppStore {
         });
     }
 
+    /// Copies the active QR login confirmation URL to the clipboard.
+    pub fn copy_qr_login_url(&self) {
+        let url = self
+            .qr_phase
+            .with_untracked(|phase| phase.session().map(|qr| qr.url.clone()));
+        if let Some(url) = url {
+            let _ = set_clipboard_text(url);
+            self.status_message
+                .set("已复制 B站登录链接，请用手机 B站打开确认".into());
+        }
+    }
+
+    fn update_qr_message_if_matching(&self, qrcode_key: &str, message: String) {
+        self.qr_phase.update(|phase| match phase {
+            QrLoginPhase::Ready {
+                session,
+                message: cur,
+                ..
+            }
+            | QrLoginPhase::Scanned {
+                session,
+                message: cur,
+                ..
+            } if session.qrcode_key == qrcode_key => {
+                *cur = message;
+            }
+            _ => {}
+        });
+    }
+
     async fn launch_bilibili_app_for_qr(store: &AppStore, qr: &QrCodeSession) {
         let app_url = qr.bilibili_app_url();
         if open_url(app_url).await {
-            store
-                .qr_status
-                .set("已尝试拉起 B站 App，请在 B站中点击确认登录（自动等待中）".into());
+            store.update_qr_message_if_matching(
+                &qr.qrcode_key,
+                "已尝试拉起 B站 App，请在 B站中点击确认登录（自动等待中）".into(),
+            );
             store
                 .status_message
                 .set("已拉起 B站 App，请确认登录后返回播放器".into());
         } else if open_url(qr.url.clone()).await {
-            store
-                .qr_status
-                .set("未检测到 B站 App，已尝试在浏览器中打开登录确认页".into());
+            store.update_qr_message_if_matching(
+                &qr.qrcode_key,
+                "未检测到 B站 App，已尝试在浏览器中打开登录确认页".into(),
+            );
         } else {
-            store
-                .qr_status
-                .set("未能拉起 B站 App，请使用其他设备扫码或复制登录链接".into());
+            store.update_qr_message_if_matching(
+                &qr.qrcode_key,
+                "未能拉起 B站 App，请使用其他设备扫码或复制登录链接".into(),
+            );
         }
     }
 
@@ -537,36 +768,56 @@ impl AppStore {
         if let Some(prev) = self.qr_poll_task.borrow_mut().take() {
             prev.cancel();
         }
+        let auth_gen = self.auth_generation.get();
         let store = self.clone();
-        self.qr_status.set(if auto_launch_app {
-            "正在向 B站申请登录授权并准备拉起 B站 App...".into()
-        } else {
-            "正在向 B站申请登录二维码...".into()
+        self.qr_phase.set(QrLoginPhase::Generating {
+            message: if auto_launch_app {
+                "正在向 B站申请登录授权并准备拉起 B站 App...".into()
+            } else {
+                "正在向 B站申请登录二维码...".into()
+            },
         });
 
         let task = self.spawn_store(async move {
             let client = store.client.clone();
             let generated = background(async move { client.qr_generate().await }).await;
+            if store.auth_generation.get() != auth_gen {
+                return;
+            }
+
             let qr = match generated {
                 Ok(Ok(qr)) => qr,
                 Ok(Err(err)) => {
-                    store.qr_status.set(format!("生成失败：{err}"));
+                    store.qr_phase.set(QrLoginPhase::Failed {
+                        message: format!("生成失败：{err}"),
+                    });
                     return;
                 }
                 Err(err) => {
-                    store.qr_status.set(format!("任务失败：{err}"));
+                    store.qr_phase.set(QrLoginPhase::Failed {
+                        message: format!("任务失败：{err}"),
+                    });
                     return;
                 }
             };
 
             let key = qr.qrcode_key.clone();
-            store.qr_session.set(Some(qr.clone()));
+            let matrix = encode_qr(&qr.url).ok().map(Rc::new);
+            store.qr_phase.set(QrLoginPhase::Ready {
+                session: qr.clone(),
+                matrix: matrix.clone(),
+                message: if auto_launch_app {
+                    "正在尝试拉起 B站 App...".into()
+                } else {
+                    "请使用手机 B站 App 扫码登录，或复制链接打开确认（每 3 秒自动轮询）".into()
+                },
+            });
+
             if auto_launch_app {
                 Self::launch_bilibili_app_for_qr(&store, &qr).await;
-            } else {
-                store.qr_status.set(
-                    "请使用手机 B站 App 扫码登录，或复制链接打开确认（每 3 秒自动轮询）".into(),
-                );
+                if store.auth_generation.get() != auth_gen {
+                    return;
+                }
             }
 
             for _ in 0..60 {
@@ -575,25 +826,38 @@ impl AppStore {
                 })
                 .await;
 
+                if store.auth_generation.get() != auth_gen {
+                    return;
+                }
+
                 let client_poll = store.client.clone();
                 let key_poll = key.clone();
                 let poll = background(async move { client_poll.qr_poll(&key_poll).await }).await;
+                if store.auth_generation.get() != auth_gen {
+                    return;
+                }
+
                 match poll {
                     Ok(Ok(QrPollStatus::Pending)) => {}
                     Ok(Ok(QrPollStatus::Scanned)) => {
-                        store
-                            .qr_status
-                            .set("已识别登录请求，请在 B站 App 中点击确认登录".into());
+                        store.qr_phase.set(QrLoginPhase::Scanned {
+                            session: qr.clone(),
+                            matrix: matrix.clone(),
+                            message: "已识别登录请求，请在 B站 App 中点击确认登录".into(),
+                        });
                     }
                     Ok(Ok(QrPollStatus::Expired)) => {
-                        store.qr_status.set("登录二维码已过期，请重新发起登录".into());
+                        store.qr_phase.set(QrLoginPhase::Expired {
+                            message: "登录二维码已过期，请重新发起登录".into(),
+                        });
                         break;
                     }
                     Ok(Ok(QrPollStatus::Confirmed(sess))) => {
                         let uname = sess.username.clone();
                         store.session.set(Some(sess));
-                        store.qr_session.set(None);
-                        store.qr_status.set(format!("登录成功：{uname}"));
+                        store.qr_phase.set(QrLoginPhase::Confirmed {
+                            message: format!("登录成功：{uname}"),
+                        });
                         store.status_message.set(format!("欢迎回来，{uname}"));
                         store.show_account_panel.set(false);
                         store.persist();
@@ -601,7 +865,9 @@ impl AppStore {
                         break;
                     }
                     Ok(Err(err)) => {
-                        store.qr_status.set(format!("轮询出错：{err}"));
+                        store.qr_phase.set(QrLoginPhase::Failed {
+                            message: format!("轮询出错：{err}"),
+                        });
                         break;
                     }
                     Err(_) => break,
@@ -613,11 +879,22 @@ impl AppStore {
     }
 
     pub fn logout(&self) {
+        self.auth_generation
+            .set(self.auth_generation.get().wrapping_add(1));
+        self.folder_load_generation
+            .set(self.folder_load_generation.get().wrapping_add(1));
         if let Some(prev) = self.qr_poll_task.borrow_mut().take() {
             prev.cancel();
         }
+        if let Some(prev) = self.folder_sync_task.borrow_mut().take() {
+            prev.cancel();
+        }
+        if let Some(prev) = self.folder_load_task.borrow_mut().take() {
+            prev.cancel();
+        }
+        self.loading_folder.set(false);
         self.session.set(None);
-        self.qr_session.set(None);
+        self.qr_phase.set(QrLoginPhase::Idle);
         self.folders
             .update(|list| list.retain(|f| f.source == FolderSource::Imported));
         let client = self.client.clone();
@@ -639,12 +916,16 @@ impl AppStore {
             return;
         };
 
+        if let Some(prev) = self.folder_sync_task.borrow_mut().take() {
+            prev.cancel();
+        }
+        let auth_gen = self.auth_generation.get();
         let store = self.clone();
         self.loading_folder.set(true);
         self.status_message
             .set("正在同步我创建的收藏夹列表...".into());
 
-        self.spawn_store(async move {
+        let task = self.spawn_store(async move {
             let client = store.client.clone();
             let res = background(async move {
                 let mut mid = sess.mid;
@@ -653,11 +934,15 @@ impl AppStore {
                     mid = nav.mid;
                 }
                 if mid == 0 {
-                    return Err(apm_core::ApmError::LoginRequired);
+                    return Err(ApmError::LoginRequired);
                 }
                 client.fetch_created_folders(mid).await
             })
             .await;
+
+            if store.auth_generation.get() != auth_gen {
+                return;
+            }
 
             store.loading_folder.set(false);
             match res {
@@ -691,13 +976,17 @@ impl AppStore {
                     }
                 }
                 Ok(Err(err)) => {
-                    store.status_message.set(format!("同步收藏夹失败：{err}"));
+                    store
+                        .status_message
+                        .set(format_apm_error("同步收藏夹失败", &err));
                 }
                 Err(err) => {
                     store.status_message.set(format!("同步任务异常：{err}"));
                 }
             }
         });
+
+        *self.folder_sync_task.borrow_mut() = Some(task);
     }
 
     /// Imports any public (or authorized private) Bilibili favorite folder by ID or URL.
@@ -741,6 +1030,16 @@ impl AppStore {
             let mut seen_ids = HashSet::new();
 
             for pn in 1..=MAX_FOLDER_PAGES {
+                if pn > 5 {
+                    let _ = background(async {
+                        tokio::time::sleep(Duration::from_millis(120)).await;
+                    })
+                    .await;
+                    if store.folder_load_generation.get() != load_gen {
+                        return;
+                    }
+                }
+
                 let client = store.client.clone();
                 let res =
                     background(async move { client.fetch_folder_tracks_page(media_id, pn).await })
@@ -788,18 +1087,44 @@ impl AppStore {
                             store.upsert_folder(folder);
                             store.selected_folder_id.set(Some(media_id));
                             store.tracks.set(new_tracks.clone());
-                            let cur_id = store.current_track_id.get_untracked();
-                            store
-                                .queue
-                                .borrow_mut()
-                                .replace_tracks(new_tracks, cur_id.as_deref());
+
+                            // Only seed the playback queue when it is currently empty and nothing
+                            // is playing, so browsing another folder never disrupts active playback.
+                            let should_init_queue = store.queue.borrow().is_empty()
+                                && store.playback_phase.get_untracked() == PlaybackPhase::Idle
+                                && store.current_track.with_untracked(|t| t.is_none());
+                            if should_init_queue && !new_tracks.is_empty() {
+                                let cur_id = store.current_track_id.get_untracked();
+                                if let Some(matched) = cur_id
+                                    .as_deref()
+                                    .and_then(|id| new_tracks.iter().find(|t| t.id == id))
+                                {
+                                    store.current_track.set(Some(Rc::new(matched.clone())));
+                                }
+                                store
+                                    .queue
+                                    .borrow_mut()
+                                    .replace_tracks(new_tracks, cur_id.as_deref());
+                                store.queue_folder_id.set(Some(media_id));
+                            }
+                            store.sync_has_tracks();
                             store.mobile_tab.set(MobileTab::Tracks);
                             store.persist();
                         } else if !new_tracks.is_empty() {
                             store
                                 .tracks
                                 .update(|list| list.extend(new_tracks.iter().cloned()));
-                            store.queue.borrow_mut().append_tracks(new_tracks);
+                            if store.queue_folder_id.get() == Some(media_id) {
+                                if store.current_track.with_untracked(|t| t.is_none())
+                                    && let Some(cur_id) = store.current_track_id.get_untracked()
+                                    && let Some(matched) =
+                                        new_tracks.iter().find(|t| t.id == cur_id)
+                                {
+                                    store.current_track.set(Some(Rc::new(matched.clone())));
+                                }
+                                store.queue.borrow_mut().append_tracks(new_tracks);
+                            }
+                            store.sync_has_tracks();
                         }
 
                         let hit_cap = pn == MAX_FOLDER_PAGES && page.has_more && !page.empty_raw;
@@ -829,10 +1154,13 @@ impl AppStore {
                     Ok(Err(err)) => {
                         store.loading_folder.set(false);
                         if pn == 1 {
-                            store.status_message.set(format!("加载收藏夹失败：{err}"));
+                            store
+                                .status_message
+                                .set(format_apm_error("加载收藏夹失败", &err));
                         } else {
+                            let detail = format_apm_error(&format!("第 {pn} 页失败"), &err);
                             store.status_message.set(format!(
-                                "已加载「{folder_title}」· {loaded_count} 首（第 {pn} 页失败：{err}）"
+                                "已加载「{folder_title}」· {loaded_count} 首（{detail}）"
                             ));
                         }
                         break;
@@ -857,6 +1185,7 @@ impl AppStore {
 
     /// Expands a multi-part Bilibili video (e.g., singing stream cut / album) into all parts.
     pub fn expand_track_pages(&self, bvid: String, folder_id: u64) {
+        let load_gen = self.folder_load_generation.get();
         let store = self.clone();
         self.status_message
             .set(format!("正在展开多 P 合集 {bvid}..."));
@@ -868,23 +1197,26 @@ impl AppStore {
                 background(async move { client.fetch_video_pages(&bvid_clone, folder_id).await })
                     .await;
 
+            if store.folder_load_generation.get() != load_gen
+                || store.selected_folder_id.get_untracked() != Some(folder_id)
+            {
+                return;
+            }
+
             match res {
                 Ok(Ok(pages)) if pages.len() > 1 => {
                     let part_count = pages.len();
                     store.tracks.update(|list| {
                         if let Some(pos) = list.iter().position(|t| t.bvid == bvid) {
                             list.retain(|t| t.bvid != bvid);
-                            for (offset, p) in pages.into_iter().enumerate() {
+                            for (offset, p) in pages.iter().cloned().enumerate() {
                                 list.insert(pos + offset, p);
                             }
                         }
                     });
-                    let updated = store.tracks.get_untracked();
-                    let cur_id = store.current_track_id.get_untracked();
-                    store
-                        .queue
-                        .borrow_mut()
-                        .replace_tracks(updated, cur_id.as_deref());
+                    if store.queue.borrow().tracks().iter().any(|t| t.bvid == bvid) {
+                        store.queue.borrow_mut().replace_bvid_tracks(&bvid, pages);
+                    }
                     store
                         .status_message
                         .set(format!("已展开 {bvid} 的 {part_count} 个分 P"));
@@ -893,7 +1225,9 @@ impl AppStore {
                     store.status_message.set("该视频只有 1 个分 P".into());
                 }
                 Ok(Err(err)) => {
-                    store.status_message.set(format!("展开分 P 失败：{err}"));
+                    store
+                        .status_message
+                        .set(format_apm_error("展开分 P 失败", &err));
                 }
                 Err(err) => {
                     store.status_message.set(format!("任务异常：{err}"));
@@ -902,13 +1236,30 @@ impl AppStore {
         });
     }
 
-    /// Plays a specific track by ID: resolves/caches the DASH audio stream via `apm-core`,
-    /// hands the local `file://` URI to NSH's native `AudioPlayer`, and updates `MediaSession`.
+    /// Plays a specific track by ID: syncs the browsing folder into the playback queue if needed,
+    /// resolves/caches the DASH audio stream via `apm-core`, hands the local `file://` URI to
+    /// NSH's native `AudioPlayer`, and updates `MediaSession`.
     pub fn play_track_by_id(&self, track_id: &str) {
+        let browse_folder_id = self.selected_folder_id.get_untracked();
+        let same_folder =
+            browse_folder_id.is_some() && self.queue_folder_id.get() == browse_folder_id;
+
         let track = {
             let mut q = self.queue.borrow_mut();
-            q.select_id(track_id).cloned()
+            if same_folder && let Some(t) = q.select_id(track_id).cloned() {
+                Some(t)
+            } else {
+                let browse_tracks = self.tracks.get_untracked();
+                if browse_tracks.iter().any(|t| t.id == track_id) {
+                    q.replace_tracks(browse_tracks, Some(track_id));
+                    self.queue_folder_id.set(browse_folder_id);
+                    q.current().cloned()
+                } else {
+                    q.select_id(track_id).cloned()
+                }
+            }
         };
+        self.sync_has_tracks();
         let Some(track) = track else {
             return;
         };
@@ -916,10 +1267,19 @@ impl AppStore {
     }
 
     pub fn play_all_from_start(&self) {
+        let browse_folder_id = self.selected_folder_id.get_untracked();
+        let browse_tracks = self.tracks.get_untracked();
         let first = {
             let mut q = self.queue.borrow_mut();
-            q.select_index(0).cloned()
+            if !browse_tracks.is_empty() {
+                q.replace_tracks(browse_tracks, None);
+                self.queue_folder_id.set(browse_folder_id);
+                q.current().cloned()
+            } else {
+                q.select_index(0).cloned()
+            }
         };
+        self.sync_has_tracks();
         if let Some(track) = first {
             self.start_playback(track);
         }
@@ -943,26 +1303,84 @@ impl AppStore {
     }
 
     pub fn toggle_play_pause(&self) {
-        if self.is_playing.get_untracked() {
-            self.pause();
-        } else {
-            self.resume_or_play();
+        match self.playback_phase.get_untracked() {
+            PlaybackPhase::Playing { .. }
+            | PlaybackPhase::Buffering { .. }
+            | PlaybackPhase::Preparing {
+                auto_play: true, ..
+            } => {
+                self.pause();
+            }
+            PlaybackPhase::Preparing {
+                auto_play: false, ..
+            }
+            | PlaybackPhase::Paused { .. }
+            | PlaybackPhase::Failed { .. }
+            | PlaybackPhase::Idle => {
+                self.resume_or_play();
+            }
         }
     }
 
     pub fn pause(&self) {
+        match self.playback_phase.get_untracked() {
+            PlaybackPhase::Preparing {
+                track_id,
+                auto_play: true,
+            } => {
+                self.apply_playback_phase(PlaybackPhase::Preparing {
+                    track_id,
+                    auto_play: false,
+                });
+                self.status_message
+                    .set("已暂停，音频准备好后将保持暂停".into());
+                return;
+            }
+            PlaybackPhase::Preparing {
+                auto_play: false, ..
+            }
+            | PlaybackPhase::Idle => {
+                return;
+            }
+            _ => {}
+        }
         if let Some(player) = self.active_player.borrow().as_ref() {
             player.pause();
         }
-        self.is_playing.set(false);
-        set_media_playback_state(MediaSessionPlaybackState::Paused);
+        if let Some(track_id) = self.current_track_id.get_untracked() {
+            self.apply_playback_phase(PlaybackPhase::Paused { track_id });
+        } else {
+            self.apply_playback_phase(PlaybackPhase::Idle);
+        }
     }
 
     pub fn resume_or_play(&self) {
+        match self.playback_phase.get_untracked() {
+            PlaybackPhase::Preparing {
+                track_id,
+                auto_play: false,
+            } => {
+                self.apply_playback_phase(PlaybackPhase::Preparing {
+                    track_id,
+                    auto_play: true,
+                });
+                self.status_message
+                    .set("已恢复，音频准备好后将自动播放".into());
+                return;
+            }
+            PlaybackPhase::Preparing {
+                auto_play: true, ..
+            } => {
+                return;
+            }
+            _ => {}
+        }
+
         if let Some(player) = self.active_player.borrow().as_ref() {
             player.play();
-            self.is_playing.set(true);
-            set_media_playback_state(MediaSessionPlaybackState::Playing);
+            if let Some(track_id) = self.current_track_id.get_untracked() {
+                self.apply_playback_phase(PlaybackPhase::Playing { track_id });
+            }
             return;
         }
         if let Some(cur) = self.queue.borrow().current().cloned() {
@@ -973,7 +1391,8 @@ impl AppStore {
     }
 
     pub fn stop(&self) {
-        self.play_generation.set(self.play_generation.get() + 1);
+        self.play_generation
+            .set(self.play_generation.get().wrapping_add(1));
         if let Some(task) = self.playback_task.borrow_mut().take() {
             task.cancel();
         }
@@ -983,17 +1402,16 @@ impl AppStore {
         if let Some(player) = self.active_player.borrow_mut().take() {
             player.close();
         }
-        self.is_playing.set(false);
-        self.is_buffering.set(false);
         self.position_secs.set(0);
         self.position_ms.set(0);
         self.lyrics.set(None);
+        self.active_lyric_index.set(None);
         self.lyrics_state.set(LyricsState::Idle);
-        set_media_playback_state(MediaSessionPlaybackState::None);
+        self.apply_playback_phase(PlaybackPhase::Idle);
     }
 
     fn start_playback(&self, track: Track) {
-        let play_gen = self.play_generation.get() + 1;
+        let play_gen = self.play_generation.get().wrapping_add(1);
         self.play_generation.set(play_gen);
 
         if let Some(task) = self.playback_task.borrow_mut().take() {
@@ -1005,16 +1423,29 @@ impl AppStore {
 
         let clean = self.clean_titles.get_untracked();
         let display_name = track.display_title(clean).to_owned();
+        let track_id = track.id.clone();
         let album = self
-            .selected_folder()
-            .map(|f| f.title)
+            .folders
+            .with_untracked(|list| {
+                list.iter()
+                    .find(|f| f.id == track.folder_id)
+                    .or_else(|| {
+                        let fid = self.selected_folder_id.get_untracked()?;
+                        list.iter().find(|f| f.id == fid)
+                    })
+                    .map(|f| f.title.clone())
+            })
             .unwrap_or_else(|| "B站收藏夹".into());
 
-        self.current_track_id.set(Some(track.id.clone()));
+        self.current_track_id.set(Some(track_id.clone()));
+        self.current_track.set(Some(Rc::new(track.clone())));
         self.position_secs.set(0);
         self.position_ms.set(0);
         self.duration_secs.set(track.duration_secs);
-        self.is_buffering.set(true);
+        self.apply_playback_phase(PlaybackPhase::Preparing {
+            track_id: track_id.clone(),
+            auto_play: true,
+        });
         self.status_message
             .set(format!("正在准备音频：{display_name}..."));
 
@@ -1026,7 +1457,6 @@ impl AppStore {
                 .artist(track.artist.clone())
                 .album(album),
         );
-        set_media_playback_state(MediaSessionPlaybackState::Playing);
         self.persist();
 
         let store = self.clone();
@@ -1043,43 +1473,82 @@ impl AppStore {
                 return;
             }
 
-            let (_path, uri, quality) = match resolved {
+            let (path, uri, quality) = match resolved {
                 Ok(Ok(v)) => v,
                 Ok(Err(err)) => {
-                    store.is_buffering.set(false);
-                    store.is_playing.set(false);
-                    set_media_playback_state(MediaSessionPlaybackState::Paused);
-                    store.status_message.set(format!("音频获取失败：{err}"));
+                    let msg = format_apm_error("音频获取失败", &err);
+                    store.apply_playback_phase(PlaybackPhase::Failed {
+                        track_id: track_id.clone(),
+                        reason: msg.clone(),
+                    });
+                    store.status_message.set(msg);
                     return;
                 }
                 Err(err) => {
-                    store.is_buffering.set(false);
-                    store.is_playing.set(false);
-                    store.status_message.set(format!("后台缓存任务失败：{err}"));
+                    let msg = format!("后台缓存任务失败：{err}");
+                    store.apply_playback_phase(PlaybackPhase::Failed {
+                        track_id: track_id.clone(),
+                        reason: msg.clone(),
+                    });
+                    store.status_message.set(msg);
                     return;
                 }
             };
 
+            let track_key = AudioCache::cache_key(&track.bvid, track.cid);
+            let stem_key = path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .map(str::to_owned);
+            let needs_cache_update = store.cached_keys.with_untracked(|keys| {
+                !keys.contains(&track_key)
+                    || stem_key.as_ref().is_some_and(|k| !keys.contains(k))
+            });
+            if needs_cache_update {
+                let mut next_keys = store.cached_keys.with_untracked(|k| (**k).clone());
+                next_keys.insert(track_key);
+                if let Some(stem) = stem_key {
+                    next_keys.insert(stem);
+                }
+                store.cached_keys.set(Rc::new(next_keys));
+            }
+
             store.cache_stats.set(store.cache.stats());
             store.quality_label.set(quality.clone());
+
+            let should_auto_play = matches!(
+                store.playback_phase.get_untracked(),
+                PlaybackPhase::Preparing {
+                    auto_play: true, ..
+                }
+            );
 
             let mut settings = PlayerSettings::default();
             settings.volume = store.volume.get_untracked();
             settings.rate = 1.0;
             settings.looped = false;
             let player = audio_player(&uri, settings);
-            player.play();
+            if should_auto_play {
+                player.play();
+            }
 
             // Keep a control handle for pause/seek/volume while polling events on this task.
-            // Note: AudioPlayer is not Clone; move it into event loop after cloning isn't needed,
-            // or hold it in `active_player` and poll via `poll_next` — wait: let's poll safely via
-            // `std::future::poll_fn` borrowing `active_player` so pause/seek work concurrently!
             *store.active_player.borrow_mut() = Some(player);
-            store.is_buffering.set(false);
-            store.is_playing.set(true);
-            store
-                .status_message
-                .set(format!("正在播放：{display_name} [{quality}]"));
+            if should_auto_play {
+                store.apply_playback_phase(PlaybackPhase::Playing {
+                    track_id: track_id.clone(),
+                });
+                store
+                    .status_message
+                    .set(format!("正在播放：{display_name} [{quality}]"));
+            } else {
+                store.apply_playback_phase(PlaybackPhase::Paused {
+                    track_id: track_id.clone(),
+                });
+                store
+                    .status_message
+                    .set(format!("已准备就绪（已暂停）：{display_name} [{quality}]"));
+            }
 
             loop {
                 let next_ev = std::future::poll_fn(|cx| {
@@ -1102,33 +1571,55 @@ impl AppStore {
                         }
                     }
                     Some(AudioEvent::Playing) => {
-                        store.is_playing.set(true);
-                        store.is_buffering.set(false);
-                        set_media_playback_state(MediaSessionPlaybackState::Playing);
+                        store.apply_playback_phase(PlaybackPhase::Playing {
+                            track_id: track_id.clone(),
+                        });
                     }
                     Some(AudioEvent::Paused) => {
-                        store.is_playing.set(false);
-                        set_media_playback_state(MediaSessionPlaybackState::Paused);
+                        store.apply_playback_phase(PlaybackPhase::Paused {
+                            track_id: track_id.clone(),
+                        });
                     }
                     Some(AudioEvent::Progress { position, duration }) => {
-                        store.position_ms.set(position.as_millis() as u64);
+                        let pos_ms = position.as_millis() as u64;
+                        store.position_ms.set(pos_ms);
                         store.position_secs.set(position.as_secs());
                         if let Some(d) = duration {
                             store.duration_secs.set(d.as_secs());
                         }
+                        store.sync_active_lyric_index(pos_ms);
                     }
                     Some(AudioEvent::Buffer { buffering }) => {
-                        store.is_buffering.set(buffering);
+                        if buffering {
+                            if !matches!(
+                                store.playback_phase.get_untracked(),
+                                PlaybackPhase::Paused { .. }
+                            ) {
+                                store.apply_playback_phase(PlaybackPhase::Buffering {
+                                    track_id: track_id.clone(),
+                                });
+                            }
+                        } else if matches!(
+                            store.playback_phase.get_untracked(),
+                            PlaybackPhase::Buffering { .. }
+                        ) {
+                            store.apply_playback_phase(PlaybackPhase::Playing {
+                                track_id: track_id.clone(),
+                            });
+                        }
                     }
                     Some(AudioEvent::Ended) => {
-                        store.is_playing.set(false);
+                        store.apply_playback_phase(PlaybackPhase::Paused {
+                            track_id: track_id.clone(),
+                        });
                         store.next_track(true);
                         break;
                     }
                     Some(AudioEvent::Failed { message, .. }) => {
-                        store.is_playing.set(false);
-                        store.is_buffering.set(false);
-                        set_media_playback_state(MediaSessionPlaybackState::Paused);
+                        store.apply_playback_phase(PlaybackPhase::Failed {
+                            track_id: track_id.clone(),
+                            reason: message.clone(),
+                        });
                         store.status_message.set(format!("播放失败：{message}"));
                         break;
                     }
@@ -1169,6 +1660,12 @@ impl AppStore {
         let audio_res = self.cache.clear();
         let lyrics_res = self.lyrics_service.clear_cache();
         self.cache_stats.set(self.cache.stats());
+        let next_keys = if audio_res.is_ok() {
+            HashSet::new()
+        } else {
+            self.cache.list_cached_keys()
+        };
+        self.cached_keys.set(Rc::new(next_keys));
 
         match (audio_res, lyrics_res) {
             (Ok(audio_removed), Ok(lyrics_removed)) => {
@@ -1215,6 +1712,119 @@ impl AppStore {
     }
 
     pub fn is_track_cached(&self, track: &Track) -> bool {
-        self.cache.cached_path(&track.bvid, track.cid).is_some()
+        let exact = AudioCache::cache_key(&track.bvid, track.cid);
+        let fallback = (track.cid > 0).then(|| AudioCache::cache_key(&track.bvid, 0));
+        self.cached_keys.with(|keys| {
+            keys.contains(&exact) || fallback.as_ref().is_some_and(|k| keys.contains(k))
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn playback_phase_derives_flags_and_media_session_state() {
+        let idle = PlaybackPhase::Idle;
+        assert!(!idle.is_playing());
+        assert!(!idle.is_buffering());
+        assert_eq!(idle.media_state(), MediaSessionPlaybackState::None);
+
+        let prep_play = PlaybackPhase::Preparing {
+            track_id: "BV1_1".into(),
+            auto_play: true,
+        };
+        assert!(!prep_play.is_playing());
+        assert!(prep_play.is_buffering());
+        assert_eq!(prep_play.media_state(), MediaSessionPlaybackState::Playing);
+
+        let prep_paused = PlaybackPhase::Preparing {
+            track_id: "BV1_1".into(),
+            auto_play: false,
+        };
+        assert!(!prep_paused.is_playing());
+        assert!(prep_paused.is_buffering());
+        assert_eq!(prep_paused.media_state(), MediaSessionPlaybackState::Paused);
+
+        let buf = PlaybackPhase::Buffering {
+            track_id: "BV1_1".into(),
+        };
+        assert!(!buf.is_playing());
+        assert!(buf.is_buffering());
+        assert_eq!(buf.media_state(), MediaSessionPlaybackState::Playing);
+
+        let playing = PlaybackPhase::Playing {
+            track_id: "BV1_1".into(),
+        };
+        assert!(playing.is_playing());
+        assert!(!playing.is_buffering());
+        assert_eq!(playing.media_state(), MediaSessionPlaybackState::Playing);
+
+        let paused = PlaybackPhase::Paused {
+            track_id: "BV1_1".into(),
+        };
+        assert!(!paused.is_playing());
+        assert!(!paused.is_buffering());
+        assert_eq!(paused.media_state(), MediaSessionPlaybackState::Paused);
+
+        let failed = PlaybackPhase::Failed {
+            track_id: "BV1_1".into(),
+            reason: "err".into(),
+        };
+        assert!(!failed.is_playing());
+        assert!(!failed.is_buffering());
+        assert_eq!(failed.media_state(), MediaSessionPlaybackState::Paused);
+    }
+
+    #[test]
+    fn qr_login_phase_exposes_cached_matrix_and_message() {
+        assert!(!QrLoginPhase::Idle.is_visible());
+        assert_eq!(QrLoginPhase::Idle.message(), "");
+        assert!(QrLoginPhase::Idle.session().is_none());
+        assert!(QrLoginPhase::Idle.matrix().is_none());
+
+        let sess = QrCodeSession {
+            url: "https://passport.bilibili.com/test".into(),
+            qrcode_key: "abc123".into(),
+        };
+        let matrix = encode_qr(&sess.url).ok().map(Rc::new);
+        let ready = QrLoginPhase::Ready {
+            session: sess.clone(),
+            matrix: matrix.clone(),
+            message: "ready".into(),
+        };
+        assert!(ready.is_visible());
+        assert_eq!(ready.message(), "ready");
+        assert_eq!(ready.session(), Some(&sess));
+        assert!(ready.matrix().is_some());
+        assert!(Rc::ptr_eq(
+            ready.matrix().as_ref().unwrap(),
+            matrix.as_ref().unwrap()
+        ));
+    }
+
+    #[test]
+    fn format_apm_error_maps_auth_and_rate_limit_errors() {
+        let auth_msg = format_apm_error("同步收藏夹失败", &ApmError::LoginRequired);
+        assert!(auth_msg.contains("登录态已过期"));
+
+        let rl_msg = format_apm_error(
+            "加载收藏夹失败",
+            &ApmError::BiliApi {
+                code: -412,
+                message: "blocked".into(),
+            },
+        );
+        assert!(rl_msg.contains("请求限流"));
+
+        let wbi_msg = format_apm_error(
+            "音频获取失败",
+            &ApmError::BiliApi {
+                code: -352,
+                message: "risk".into(),
+            },
+        );
+        assert!(wbi_msg.contains("风控签名校验失败"));
     }
 }

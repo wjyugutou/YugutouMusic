@@ -184,7 +184,7 @@ pub(super) fn render_car_layout(store: AppStore) -> impl IntoElement {
                                         .child(cover_art_reactive(
                                             move || {
                                                 s_c.current_track()
-                                                    .map(|t| t.cover)
+                                                    .map(|t| t.cover.clone())
                                                     .unwrap_or_default()
                                             },
                                             210.0,
@@ -217,7 +217,7 @@ pub(super) fn render_car_layout(store: AppStore) -> impl IntoElement {
                                                     Some(t) if !q.is_empty() => {
                                                         format!("{}  ·  {}", t.artist, q)
                                                     }
-                                                    Some(t) => t.artist,
+                                                    Some(t) => t.artist.clone(),
                                                     None => "点击右侧歌单开始播放".into(),
                                                 }
                                             })

@@ -62,6 +62,7 @@ pub(super) fn progress_slider(store: AppStore, thick: bool) -> impl IntoElement 
 pub(super) fn volume_slider(store: AppStore) -> impl IntoElement {
     let s_val = store.clone();
     let s_chg = store.clone();
+    let s_end = store;
 
     view()
         .flex_1()
@@ -79,7 +80,10 @@ pub(super) fn volume_slider(store: AppStore) -> impl IntoElement {
                 .range_class("rounded-full bg-[#89CEFF]")
                 .thumb_class("size-3.5 rounded-full bg-[#89CEFF] cursor-pointer transition duration-[120ms] ease-out hover:scale-125 hover:bg-[#A8DCFF] hover:ring-4 hover:ring-[#89CEFF]/35 group-hover:scale-110 group-hover:bg-[#A8DCFF] group-hover:ring-2 group-hover:ring-[#89CEFF]/25 active:scale-125")
                 .on_change(move |v: &SliderValue| {
-                    s_chg.set_volume((v.end() / 100.0) as f32);
+                    s_chg.set_volume_live((v.end() / 100.0) as f32);
+                })
+                .on_change_end(move |v: &SliderValue| {
+                    s_end.set_volume((v.end() / 100.0) as f32);
                 }),
         )
 }
@@ -554,7 +558,7 @@ fn render_synced_lyrics_window(store: AppStore, variant: LyricsVariant) -> impl 
         if lyrics.lines.is_empty() {
             return Vec::new();
         }
-        let active_idx = lyrics.line_index_at(s_win.position_ms.get());
+        let active_idx = s_win.active_lyric_index.get();
         let (start, end) = match active_idx {
             Some(cur) => (
                 cur.saturating_sub(radius),
@@ -687,9 +691,9 @@ fn render_plain_lyrics(store: AppStore, variant: LyricsVariant) -> impl IntoElem
                                 .get()
                                 .map(|l| {
                                     l.lines
-                                        .into_iter()
+                                        .iter()
                                         .enumerate()
-                                        .map(|(i, line)| (i, line.text))
+                                        .map(|(i, line)| (i, line.text.clone()))
                                         .collect::<Vec<_>>()
                                 })
                                 .unwrap_or_default()

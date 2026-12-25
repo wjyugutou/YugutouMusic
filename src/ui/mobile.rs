@@ -223,7 +223,7 @@ fn render_mobile_mini_player(store: AppStore) -> impl IntoElement {
                                     move || {
                                         s_cover
                                             .current_track()
-                                            .map(|t| t.cover)
+                                            .map(|t| t.cover.clone())
                                             .unwrap_or_default()
                                     },
                                     44.0,
@@ -544,7 +544,7 @@ fn render_mobile_player_content(store: AppStore, show_collapse: bool) -> impl In
                                 .child(cover_art_reactive(
                                     move || {
                                         s_c.current_track()
-                                            .map(|t| t.cover)
+                                            .map(|t| t.cover.clone())
                                             .unwrap_or_default()
                                     },
                                     240.0,
@@ -573,7 +573,7 @@ fn render_mobile_player_content(store: AppStore, show_collapse: bool) -> impl In
                                 .child(
                                     text(move || {
                                         s_a.current_track()
-                                            .map(|t| t.artist)
+                                            .map(|t| t.artist.clone())
                                             .unwrap_or_else(|| "从歌单中选择歌曲".into())
                                     })
                                     .text_size(px(14.0))

@@ -53,7 +53,7 @@ pub(super) fn render_tracks_toolbar(store: AppStore, density: Density) -> impl I
                             .text_color(on_surface()),
                         )
                         .child(
-                            text(move || format!("{} 首", s_count.tracks.get().len()))
+                            text(move || format!("{} 首", s_count.tracks.with(|list| list.len())))
                                 .text_size(px(12.5))
                                 .tabular_nums()
                                 .text_color(on_surface_variant()),
@@ -141,7 +141,7 @@ pub(super) fn render_track_list(store: AppStore, density: Density) -> impl IntoE
         .gap(px(if is_driving { 12.0 } else { 6.0 }))
         .child(
             when(
-                move || s_empty.filtered_tracks().is_empty(),
+                move || !s_empty.has_filtered_tracks(),
                 move || {
                     let s_l = s_loading.clone();
                     view()

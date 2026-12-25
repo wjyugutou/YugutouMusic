@@ -1,6 +1,6 @@
 //! Account login (QR / Bilibili App deep-link), device layout switcher, offline cache, and updater panel.
 
-use apm_core::{DeviceLayout, encode_qr};
+use apm_core::DeviceLayout;
 use nsh_core::prelude::*;
 
 use crate::icons::{Icon, icon};
@@ -103,10 +103,7 @@ pub(super) fn render_account_panel(
                             )),
                     )
                     .child(when(
-                        move || {
-                            s_qr_show.qr_session.get().is_some()
-                                || !s_qr_show.qr_status.get().is_empty()
-                        },
+                        move || s_qr_show.qr_phase.with(|p| p.is_visible()),
                         move || {
                             let s_m = s_qr_body.clone();
                             let s_d = s_qr_body.clone();
@@ -242,14 +239,14 @@ fn render_mobile_login_card(store: AppStore) -> impl IntoElement {
         .border_1()
         .border_color(outline_variant())
         .child(
-            text(move || s_st.qr_status.get())
+            text(move || s_st.qr_phase.with(|p| p.message().to_owned()))
                 .text_size(px(13.0))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(on_surface())
                 .text_center(),
         )
         .child(when(
-            move || s_has_btns.qr_session.get().is_some(),
+            move || s_has_btns.qr_phase.with(|p| p.session().is_some()),
             move || {
                 let s_reopen = s_open.clone();
                 let s_cp = s_copy.clone();
@@ -263,18 +260,12 @@ fn render_mobile_login_card(store: AppStore) -> impl IntoElement {
                     }))
                     .child(secondary_pill_btn(
                         move || "复制登录链接".into(),
-                        move || {
-                            if let Some(qr) = s_cp.qr_session.get_untracked() {
-                                let _ = set_clipboard_text(qr.url);
-                                s_cp.status_message
-                                    .set("已复制 B站登录链接，请用手机 B站打开确认".into());
-                            }
-                        },
+                        move || s_cp.copy_qr_login_url(),
                     ))
             },
         ))
         .child(when(
-            move || s_has_qr.qr_session.get().is_some(),
+            move || s_has_qr.qr_phase.with(|p| p.session().is_some()),
             move || {
                 view()
                     .flex_col()
@@ -309,7 +300,7 @@ fn render_desktop_login_card(store: AppStore) -> impl IntoElement {
         .border_1()
         .border_color(outline_variant())
         .child(when(
-            move || s_qr_img.qr_session.get().is_some(),
+            move || s_qr_img.qr_phase.with(|p| p.session().is_some()),
             move || render_qr_code(s_qr_reactive.clone(), 200.0),
         ))
         .child(
@@ -320,22 +311,17 @@ fn render_desktop_login_card(store: AppStore) -> impl IntoElement {
                 .items_start()
                 .gap_3()
                 .child(
-                    text(move || s_st.qr_status.get())
+                    text(move || s_st.qr_phase.with(|p| p.message().to_owned()))
                         .text_size(px(13.0))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(on_surface()),
                 )
                 .child(when(
-                    move || s_c.qr_session.get().is_some(),
+                    move || s_c.qr_phase.with(|p| p.session().is_some()),
                     move || {
                         let s_btn = s_c.clone();
                         primary_pill_btn("复制登录链接到剪贴板", None, move || {
-                            if let Some(qr) = s_btn.qr_session.get_untracked() {
-                                let _ = set_clipboard_text(qr.url);
-                                s_btn
-                                    .status_message
-                                    .set("已复制 B站登录链接，请用手机 B站打开确认".into());
-                            }
+                            s_btn.copy_qr_login_url()
                         })
                     },
                 )),
@@ -425,9 +411,7 @@ fn render_qr_code(store: AppStore, size_pt: f32) -> impl IntoElement {
                     .fill_style(white())
                     .fill_rect(0.0, 0.0, size_pt, size_pt);
 
-                if let Some(qr_session) = store.qr_session.get()
-                    && let Ok(qr) = encode_qr(&qr_session.url)
-                {
+                if let Some(qr) = store.qr_phase.with(|p| p.matrix()) {
                     const QUIET_MODULES: f32 = 2.0;
                     let total = qr.width as f32 + QUIET_MODULES * 2.0;
                     let cell = size_pt / total;

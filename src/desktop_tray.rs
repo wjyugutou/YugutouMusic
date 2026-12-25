@@ -73,7 +73,7 @@ pub fn setup_desktop_tray(store: AppStore) {
 
     effect(move || {
         let clean = store.clean_titles.get();
-        let has_tracks = !store.tracks.get().is_empty();
+        let has_tracks = store.has_tracks.get();
         let tooltip = match store.current_track() {
             Some(track) => format!("鱼骨头播放器 - {}", track.display_title(clean)),
             None => "鱼骨头播放器".to_owned(),
