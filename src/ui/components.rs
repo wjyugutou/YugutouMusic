@@ -3,6 +3,7 @@
 use nsh_base::{SliderValue, slider};
 use nsh_core::prelude::*;
 
+use crate::format::lyric_source_label;
 use crate::icons::{Icon, icon};
 use crate::store::{AppStore, LyricsState};
 use crate::theme_tokens::{
@@ -50,8 +51,8 @@ pub(super) fn progress_slider(store: AppStore, thick: bool) -> impl IntoElement 
             .thumb_class(thumb_cls)
             .on_change(move |v: &SliderValue| {
                 s_chg
-                    .scrub_preview_secs
-                    .set(Some(v.end().max(0.0).round() as u64));
+                    .ui
+                    .set_scrub_preview_secs(Some(v.end().max(0.0).round() as u64));
             })
             .on_change_end(move |v: &SliderValue| {
                 s_end.seek_to(v.end().max(0.0).round() as u64);
@@ -510,8 +511,8 @@ fn render_lyrics_ready(store: AppStore, variant: LyricsVariant) -> impl IntoElem
                 .border_color(outline_variant())
                 .child(
                     text(move || match s_src.lyrics.get() {
-                        Some(l) if l.synced => format!("来源：{}", l.source_label()),
-                        Some(l) => format!("来源：{} · 纯文本", l.source_label()),
+                        Some(l) if l.synced => format!("来源：{}", lyric_source_label(&l.source)),
+                        Some(l) => format!("来源：{} · 纯文本", lyric_source_label(&l.source)),
                         None => String::new(),
                     })
                     .text_size(px(match variant {

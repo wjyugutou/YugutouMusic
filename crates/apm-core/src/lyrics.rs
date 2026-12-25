@@ -18,17 +18,6 @@ pub enum LyricSource {
     Lrclib { id: u64 },
 }
 
-impl LyricSource {
-    /// Human-readable Chinese label displayed in the UI footer.
-    pub const fn label(&self) -> &'static str {
-        match self {
-            Self::BiliSubtitle { ai: false, .. } => "B站 CC 字幕",
-            Self::BiliSubtitle { ai: true, .. } => "B站 AI 字幕",
-            Self::Lrclib { .. } => "LRCLIB",
-        }
-    }
-}
-
 /// Complete lyrics document cached and consumed by the player store/UI.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Lyrics {
@@ -76,10 +65,6 @@ impl Lyrics {
         }
         Some(active_idx)
     }
-
-    pub const fn source_label(&self) -> &'static str {
-        self.source.label()
-    }
 }
 
 /// Parses an LRC string into sorted, end-time-filled lyric lines.
@@ -91,7 +76,7 @@ impl Lyrics {
 /// - Preserves body brackets like `[Chorus]` or `[和声]`
 /// - Uses empty timed lines (e.g. `[02:15.00]`) as `end_ms` cutoffs for interludes
 /// - Merges bilingual lines sharing the same timestamp with `\n`
-pub fn parse_lrc(input: &str) -> Vec<LyricLine> {
+pub(crate) fn parse_lrc(input: &str) -> Vec<LyricLine> {
     let mut offset_ms: i64 = 0;
     let mut raw_entries: Vec<(u64, String)> = Vec::new();
     let mut raw_breaks: Vec<u64> = Vec::new();
@@ -268,7 +253,7 @@ fn parse_lrc_timestamp(tag: &str) -> Option<u64> {
 }
 
 /// Converts unsynced plain lyrics text into lines with `start_ms = 0`.
-pub fn from_plain_text(input: &str) -> Vec<LyricLine> {
+pub(crate) fn from_plain_text(input: &str) -> Vec<LyricLine> {
     input
         .lines()
         .map(str::trim)
@@ -282,7 +267,7 @@ pub fn from_plain_text(input: &str) -> Vec<LyricLine> {
 }
 
 /// Parses a Bilibili subtitle JSON body (`{ "body": [{ "from", "to", "content" }] }`).
-pub fn from_bili_subtitle(json: &str) -> Result<Vec<LyricLine>> {
+pub(crate) fn from_bili_subtitle(json: &str) -> Result<Vec<LyricLine>> {
     #[derive(Deserialize)]
     struct RawSubtitleBody {
         #[serde(default)]
@@ -334,7 +319,7 @@ fn secs_f64_to_ms(secs: f64) -> u64 {
 /// Guard against Bilibili `player/wbi/v2` occasionally returning subtitles from another video.
 ///
 /// Rejects subtitles whose final timestamp exceeds the track duration by more than 30 seconds.
-pub fn subtitle_duration_matches(lines: &[LyricLine], track_duration_secs: u64) -> bool {
+pub(crate) fn subtitle_duration_matches(lines: &[LyricLine], track_duration_secs: u64) -> bool {
     if track_duration_secs == 0 || lines.is_empty() {
         return true;
     }

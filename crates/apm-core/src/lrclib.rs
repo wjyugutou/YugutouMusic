@@ -3,7 +3,8 @@ use std::sync::Arc;
 use serde::Deserialize;
 
 use crate::error::Result;
-pub use crate::http::LRCLIB_USER_AGENT;
+#[allow(unused_imports)]
+pub(crate) use crate::http::LRCLIB_USER_AGENT;
 use crate::http::build_lrclib_client;
 use crate::lyrics::{LyricSource, Lyrics, from_plain_text, parse_lrc};
 use crate::models::Track;
@@ -15,14 +16,14 @@ const MAX_CANDIDATE_QUERIES: usize = 3;
 
 /// A candidate search query derived from a Bilibili track title.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct LrclibCandidateQuery {
+pub(crate) struct LrclibCandidateQuery {
     pub track_name: String,
     pub artist_name: Option<String>,
 }
 
 /// Raw record returned by LRCLIB `/api/search`.
 #[derive(Debug, Clone, Deserialize)]
-pub struct LrclibRecord {
+pub(crate) struct LrclibRecord {
     pub id: u64,
     #[serde(default, rename = "trackName")]
     pub track_name: String,
@@ -55,7 +56,7 @@ impl LrclibRecord {
 /// Standalone HTTP client for LRCLIB (intentionally separate from `BiliClient`,
 /// without Bilibili `Referer`/`Origin` headers).
 #[derive(Clone)]
-pub struct LrclibClient {
+pub(crate) struct LrclibClient {
     http: reqwest::Client,
     search_url: Arc<str>,
 }
@@ -130,19 +131,13 @@ impl LrclibClient {
 
         Ok((best_synced.map(|(_, l)| l), best_plain.map(|(_, l)| l)))
     }
-
-    /// Searches LRCLIB and returns the single best lyrics candidate (preferring synced).
-    pub async fn search(&self, track: &Track) -> Result<Option<Lyrics>> {
-        let (synced, plain) = self.search_pair(track).await?;
-        Ok(synced.or(plain))
-    }
 }
 
 /// Generates deduplicated LRCLIB candidate queries from a track's title and multi-P part name.
 ///
 /// Bilibili's `track.artist` is usually the uploader (UP主) rather than the original singer,
 /// so artist hints are extracted solely from `A - B` title patterns.
-pub fn build_candidates(track: &Track) -> Vec<LrclibCandidateQuery> {
+pub(crate) fn build_candidates(track: &Track) -> Vec<LrclibCandidateQuery> {
     let mut out = Vec::new();
 
     push_candidates_from_raw(&mut out, &track.raw_title);
@@ -235,7 +230,8 @@ fn strip_decorative_prefix(s: &str) -> String {
 /// Scores a single LRCLIB record against the queried title and expected track duration.
 ///
 /// Returns `None` if the record is instrumental, lacks lyrics, or falls outside ±5s duration.
-pub fn score_record(
+#[cfg(test)]
+pub(crate) fn score_record(
     record: &LrclibRecord,
     query_track_name: &str,
     track_duration_secs: u64,
@@ -245,7 +241,7 @@ pub fn score_record(
 
 /// Scores a single LRCLIB record with an optional artist bonus (+40 on normalized exact match,
 /// +20 on substring match).
-pub fn score_record_with_artist(
+pub(crate) fn score_record_with_artist(
     record: &LrclibRecord,
     query_track_name: &str,
     query_artist: Option<&str>,
@@ -297,13 +293,14 @@ pub fn score_record_with_artist(
 }
 
 /// A scored LRCLIB lyrics match paired with its numeric relevance score.
-pub type ScoredLyrics = (i64, Lyrics);
+pub(crate) type ScoredLyrics = (i64, Lyrics);
 
 /// A `(best_synced, best_plain)` pair picked from LRCLIB search results.
-pub type ScoredLyricsPair = (Option<ScoredLyrics>, Option<ScoredLyrics>);
+pub(crate) type ScoredLyricsPair = (Option<ScoredLyrics>, Option<ScoredLyrics>);
 
 /// Picks the highest-scoring synced lyrics and plain lyrics independently from `records`.
-pub fn pick_best_pair(
+#[cfg(test)]
+pub(crate) fn pick_best_pair(
     records: &[LrclibRecord],
     query_track_name: &str,
     track_duration_secs: u64,
@@ -312,7 +309,7 @@ pub fn pick_best_pair(
 }
 
 /// Picks the highest-scoring synced lyrics and plain lyrics using optional artist matching.
-pub fn pick_best_pair_with_artist(
+pub(crate) fn pick_best_pair_with_artist(
     records: &[LrclibRecord],
     query_track_name: &str,
     query_artist: Option<&str>,

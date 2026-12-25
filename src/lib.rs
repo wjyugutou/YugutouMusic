@@ -3,8 +3,11 @@
 //! 针对Windows台式机、安卓手机和比亚迪Seal 06 EV（12.8英寸DiLink 100）车载主机
 //! 来自一个纯粹的Rust代码库。
 
+pub mod config;
 pub mod desktop_tray;
+pub mod format;
 pub mod icons;
+pub mod layout;
 pub mod store;
 pub mod theme_tokens;
 pub mod ui;

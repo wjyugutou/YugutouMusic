@@ -1,9 +1,9 @@
 //! Account login (QR / Bilibili App deep-link), device layout switcher, offline cache, and updater panel.
 
-use apm_core::DeviceLayout;
 use nsh_core::prelude::*;
 
 use crate::icons::{Icon, icon};
+use crate::layout::DeviceLayout;
 use crate::store::AppStore;
 use crate::theme_tokens::{
     bg_surface, bg_surface_container, bg_surface_high, bg_surface_high_hover, bg_surface_low,
@@ -19,7 +19,7 @@ pub(super) fn render_account_panel(
 ) -> impl IntoElement {
     let s_back = store.clone();
     on_back_press(move || {
-        s_back.show_account_panel.set(false);
+        s_back.ui.close_account_panel();
         true
     });
 

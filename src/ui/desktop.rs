@@ -1,9 +1,9 @@
 //! Windows Desktop shell: widescreen dual-column layout with 48px rows,
 //! collapsible lyrics drawer, and docked bottom player bar.
 
-use apm_core::format_duration;
 use nsh_core::prelude::*;
 
+use crate::format::{format_bytes, format_duration};
 use crate::icons::{Icon, icon, icon_reactive};
 use crate::store::AppStore;
 use crate::theme_tokens::{
@@ -97,7 +97,7 @@ pub(super) fn render_desktop_layout(store: AppStore) -> impl IntoElement {
                                             text(move || {
                                                 format!(
                                                     "离线缓存 {}",
-                                                    apm_core::format_bytes(
+                                                    format_bytes(
                                                         s_cache_size.cache_stats.get().total_bytes
                                                     )
                                                 )
@@ -151,7 +151,7 @@ pub(super) fn render_desktop_layout(store: AppStore) -> impl IntoElement {
                         .flex_col()
                         .transition_all()
                         .duration(move || {
-                            let ms = if s_dur.show_lyrics_drawer.get() {
+                            let ms = if s_dur.ui.show_lyrics_drawer.get() {
                                 MOTION_ENTER_MS
                             } else {
                                 MOTION_EXIT_MS
@@ -160,21 +160,21 @@ pub(super) fn render_desktop_layout(store: AppStore) -> impl IntoElement {
                         })
                         .ease_bezier(EASE_DECEL.0, EASE_DECEL.1, EASE_DECEL.2, EASE_DECEL.3)
                         .opacity(move || {
-                            if s_op.show_lyrics_drawer.get() {
+                            if s_op.ui.show_lyrics_drawer.get() {
                                 1.0_f32
                             } else {
                                 0.0_f32
                             }
                         })
                         .translate_x(move || {
-                            if s_tx.show_lyrics_drawer.get() {
+                            if s_tx.ui.show_lyrics_drawer.get() {
                                 px(0.0)
                             } else {
                                 px(24.0)
                             }
                         })
                         .pointer_events(move || {
-                            if s_pe.show_lyrics_drawer.get() {
+                            if s_pe.ui.show_lyrics_drawer.get() {
                                 PointerEvents::Auto
                             } else {
                                 PointerEvents::None
@@ -274,7 +274,7 @@ fn render_desktop_lyrics_drawer(store: AppStore) -> impl IntoElement {
                         .ease_out()
                         .hover(|s| s.bg(bg_surface_high_hover()).border_color(outline_hover()))
                         .active(|s| s.scale(0.95).opacity(0.75))
-                        .on_press(move || s_close.show_lyrics_drawer.set(false))
+                        .on_press(move || s_close.ui.close_lyrics_drawer())
                         .child(icon(Icon::Close, 18.0, on_surface_variant_hsla())),
                 ),
         )
@@ -387,7 +387,7 @@ fn render_desktop_player_bar(store: AppStore) -> impl IntoElement {
                     let last_preview = signal(0_u64);
                     let s_prev_eff = store.clone();
                     effect(move || {
-                        if let Some(secs) = s_prev_eff.scrub_preview_secs.get() {
+                        if let Some(secs) = s_prev_eff.ui.scrub_preview_secs.get() {
                             last_preview.set(secs);
                         }
                     });
@@ -411,6 +411,7 @@ fn render_desktop_player_bar(store: AppStore) -> impl IntoElement {
                                 .left(move || {
                                     let dur = s_tip_dur.duration_secs.get().max(1) as f32;
                                     let secs = s_tip_x
+                                        .ui
                                         .scrub_preview_secs
                                         .get()
                                         .unwrap_or_else(|| last_preview.get())
@@ -431,14 +432,14 @@ fn render_desktop_player_bar(store: AppStore) -> impl IntoElement {
                                 .duration(move || effective_duration(MOTION_STATE_MS))
                                 .ease_out()
                                 .opacity(move || {
-                                    if s_tip_op.scrub_preview_secs.get().is_some() {
+                                    if s_tip_op.ui.scrub_preview_secs.get().is_some() {
                                         1.0_f32
                                     } else {
                                         0.0_f32
                                     }
                                 })
                                 .translate_y(move || {
-                                    if s_tip_ty.scrub_preview_secs.get().is_some() {
+                                    if s_tip_ty.ui.scrub_preview_secs.get().is_some() {
                                         px(0.0)
                                     } else {
                                         px(4.0)
@@ -482,7 +483,7 @@ fn render_desktop_player_bar(store: AppStore) -> impl IntoElement {
                         .transition()
                         .hover(|s| s.bg(bg_surface_hover()))
                         .active(|s| s.opacity(0.75))
-                        .on_press(move || s_open_lyr.show_lyrics_drawer.set(true))
+                        .on_press(move || s_open_lyr.ui.open_lyrics_drawer())
                         .child(cover_art_reactive(
                             move || {
                                 s_cover
@@ -635,7 +636,7 @@ fn render_desktop_player_bar(store: AppStore) -> impl IntoElement {
                                 .py(px(6.0))
                                 .rounded_full()
                                 .bg(move || {
-                                    if s_lyr_active.show_lyrics_drawer.get() {
+                                    if s_lyr_active.ui.show_lyrics_drawer.get() {
                                         secondary_container()
                                     } else {
                                         bg_surface_high()
@@ -647,14 +648,14 @@ fn render_desktop_player_bar(store: AppStore) -> impl IntoElement {
                                 .transition()
                                 .hover(|s| {
                                     s.bg(move || {
-                                        if s_lyr_hover_bg.show_lyrics_drawer.get() {
+                                        if s_lyr_hover_bg.ui.show_lyrics_drawer.get() {
                                             secondary_container_hover()
                                         } else {
                                             bg_surface_high_hover()
                                         }
                                     })
                                     .border_color(move || {
-                                        if s_lyr_hover_brd.show_lyrics_drawer.get() {
+                                        if s_lyr_hover_brd.ui.show_lyrics_drawer.get() {
                                             primary().opacity(0.75)
                                         } else {
                                             primary().opacity(0.6)
@@ -663,8 +664,7 @@ fn render_desktop_player_bar(store: AppStore) -> impl IntoElement {
                                 })
                                 .active(|s| s.opacity(0.75))
                                 .on_press(move || {
-                                    let cur = s_lyr_toggle.show_lyrics_drawer.get_untracked();
-                                    s_lyr_toggle.show_lyrics_drawer.set(!cur);
+                                    s_lyr_toggle.ui.toggle_lyrics_drawer();
                                 })
                                 .child(icon(Icon::Lyrics, 15.0, primary_hsla()))
                                 .child(

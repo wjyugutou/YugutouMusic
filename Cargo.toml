@@ -28,6 +28,9 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["sync", "time"] }
 
+[target.'cfg(any(target_os = "windows", target_os = "linux"))'.dependencies]
+apm-core = { path = "crates/apm-core", features = ["updater-transport"] }
+
 [target.'cfg(target_os = "linux")'.dependencies]
 nsh-platform-linux = { version = "0.11.0", default-features = false, features = ["svg", "net", "updater"], optional = true }
 

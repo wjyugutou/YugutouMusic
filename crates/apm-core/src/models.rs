@@ -221,132 +221,6 @@ impl PlayMode {
             Self::Sequential => Self::LoopAll,
         }
     }
-
-    pub const fn label(self) -> &'static str {
-        match self {
-            Self::LoopAll => "列表循环",
-            Self::Sequential => "顺序播放",
-            Self::LoopOne => "单曲循环",
-            Self::Shuffle => "随机播放",
-        }
-    }
-}
-
-/// Three-device adaptive layout mode:
-/// - `Auto`: chooses Desktop / Mobile / Car by viewport & platform
-/// - `Desktop`: Windows/macOS/Linux multi-pane layout
-/// - `Mobile`: Android portrait tabbed layout
-/// - `Car`: 2025 BYD Seal 06 EV (12.8" DiLink 100) landscape driving layout with oversized touch controls
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum DeviceLayout {
-    #[default]
-    Auto,
-    Desktop,
-    Mobile,
-    Car,
-}
-
-impl DeviceLayout {
-    pub const fn next(self) -> Self {
-        match self {
-            Self::Auto => Self::Car,
-            Self::Car => Self::Desktop,
-            Self::Desktop => Self::Mobile,
-            Self::Mobile => Self::Auto,
-        }
-    }
-
-    pub const fn label(self) -> &'static str {
-        match self {
-            Self::Auto => "自动适配",
-            Self::Desktop => "桌面模式",
-            Self::Mobile => "手机模式",
-            Self::Car => "车机模式",
-        }
-    }
-
-    /// Resolves `Auto` into a concrete layout given window width/height and desktop flag.
-    pub fn resolve(self, width: f32, height: f32, is_desktop: bool) -> Self {
-        if self != Self::Auto {
-            return self;
-        }
-        if is_desktop {
-            Self::Desktop
-        } else if width >= 840.0 && width > height {
-            // Wide landscape Android tablet / BYD 12.8" DiLink 100 head unit
-            Self::Car
-        } else {
-            Self::Mobile
-        }
-    }
-}
-
-/// Persisted cross-device application state (stored via NSH Storage and exportable as JSON).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct PersistedState {
-    #[serde(default)]
-    pub session: Option<BiliSession>,
-    #[serde(default)]
-    pub imported_folders: Vec<FavFolder>,
-    #[serde(default)]
-    pub play_mode: PlayMode,
-    #[serde(default)]
-    pub layout_mode: DeviceLayout,
-    #[serde(default = "default_volume")]
-    pub volume: f32,
-    #[serde(default = "default_true")]
-    pub clean_titles: bool,
-    #[serde(default = "default_true")]
-    pub auto_cache: bool,
-    #[serde(default)]
-    pub last_folder_id: Option<u64>,
-    #[serde(default)]
-    pub last_track_id: Option<String>,
-    /// Optional demo/offline tracks for instant verification without network.
-    #[serde(default)]
-    pub cached_tracks: Vec<Track>,
-}
-
-const fn default_volume() -> f32 {
-    0.85
-}
-
-const fn default_true() -> bool {
-    true
-}
-
-impl Default for PersistedState {
-    fn default() -> Self {
-        Self {
-            session: None,
-            imported_folders: Vec::new(),
-            play_mode: PlayMode::LoopAll,
-            layout_mode: DeviceLayout::Auto,
-            volume: default_volume(),
-            clean_titles: true,
-            auto_cache: true,
-            last_folder_id: None,
-            last_track_id: None,
-            cached_tracks: Vec::new(),
-        }
-    }
-}
-
-impl PersistedState {
-    pub fn to_json(&self) -> Result<String, serde_json::Error> {
-        serde_json::to_string_pretty(self)
-    }
-
-    pub fn from_json(raw: &str) -> Result<Self, serde_json::Error> {
-        serde_json::from_str(raw)
-    }
-
-    /// Exports non-sensitive sync payload (folders & preferences, excluding `SESSDATA`).
-    pub fn export_sync_json(&self) -> Result<String, serde_json::Error> {
-        let mut sanitized = self.clone();
-        sanitized.session = None;
-        serde_json::to_string_pretty(&sanitized)
-    }
 }
 
 #[cfg(test)]
@@ -354,31 +228,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn resolves_three_device_layouts_automatically() {
-        // Windows desktop
-        assert_eq!(
-            DeviceLayout::Auto.resolve(1280.0, 800.0, true),
-            DeviceLayout::Desktop
-        );
-        // Android portrait phone
-        assert_eq!(
-            DeviceLayout::Auto.resolve(412.0, 915.0, false),
-            DeviceLayout::Mobile
-        );
-        // BYD Seal 06 EV 12.8" DiLink 100 landscape screen
-        assert_eq!(
-            DeviceLayout::Auto.resolve(1280.0, 720.0, false),
-            DeviceLayout::Car
-        );
-        // Explicit override always wins
-        assert_eq!(
-            DeviceLayout::Car.resolve(412.0, 915.0, true),
-            DeviceLayout::Car
-        );
-    }
-
-    #[test]
-    fn parses_cookie_string_and_strips_session_on_sync_export() {
+    fn parses_cookie_string() {
         let sess = BiliSession::from_cookie_input(
             "buvid3=abc; SESSDATA=secret123; bili_jct=csrf; DedeUserID=42",
         )
@@ -386,19 +236,6 @@ mod tests {
         assert_eq!(sess.sessdata, "secret123");
         assert_eq!(sess.bili_jct, "csrf");
         assert_eq!(sess.mid, 42);
-
-        let state = PersistedState {
-            session: Some(sess),
-            play_mode: PlayMode::Shuffle,
-            layout_mode: DeviceLayout::Car,
-            ..Default::default()
-        };
-        let sync_json = state.export_sync_json().unwrap();
-        assert!(!sync_json.contains("secret123"));
-        let restored = PersistedState::from_json(&sync_json).unwrap();
-        assert!(restored.session.is_none());
-        assert_eq!(restored.play_mode, PlayMode::Shuffle);
-        assert_eq!(restored.layout_mode, DeviceLayout::Car);
     }
 
     #[test]

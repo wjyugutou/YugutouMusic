@@ -6,11 +6,11 @@ use crate::error::Result;
 use crate::lyrics::Lyrics;
 
 /// Default TTL for negative `.none` cache markers (7 days).
-pub const NONE_TTL_SECS: u64 = 7 * 24 * 60 * 60;
+pub(crate) const NONE_TTL_SECS: u64 = 7 * 24 * 60 * 60;
 
 /// Result of looking up a track in the local lyrics cache.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum LyricsCacheEntry {
+pub(crate) enum LyricsCacheEntry {
     Hit(Lyrics),
     NoneMarker,
     Miss,
@@ -85,12 +85,12 @@ impl LyricsCache {
     }
 
     /// Reads a cached lyrics entry using the current wall-clock time.
-    pub fn get(&self, bvid: &str, cid: u64) -> LyricsCacheEntry {
+    pub(crate) fn get(&self, bvid: &str, cid: u64) -> LyricsCacheEntry {
         self.get_at(bvid, cid, now_unix_secs())
     }
 
     /// Reads a cached lyrics entry evaluated at `now_secs` (Unix epoch seconds).
-    pub fn get_at(&self, bvid: &str, cid: u64, now_secs: u64) -> LyricsCacheEntry {
+    pub(crate) fn get_at(&self, bvid: &str, cid: u64, now_secs: u64) -> LyricsCacheEntry {
         let json_path = self.json_path(bvid, cid);
         if let Ok(raw) = std::fs::read_to_string(&json_path)
             && let Ok(lyrics) = serde_json::from_str::<Lyrics>(&raw)

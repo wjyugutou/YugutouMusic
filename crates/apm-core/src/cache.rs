@@ -414,7 +414,7 @@ pub(crate) fn sanitize_stem(bvid: &str, cid: u64) -> String {
 }
 
 /// Converts a local filesystem path into a canonical `file://` URI across Windows & Unix.
-pub fn path_to_file_uri(path: &Path) -> Result<String> {
+pub(crate) fn path_to_file_uri(path: &Path) -> Result<String> {
     let abs = if path.is_absolute() {
         path.to_path_buf()
     } else {

@@ -16,10 +16,11 @@ mod mobile;
 mod top_bar;
 mod tracks;
 
-use apm_core::{DeviceLayout, PlayMode};
+use apm_core::PlayMode;
 use nsh_core::prelude::*;
 
 use crate::icons::Icon;
+use crate::layout::DeviceLayout;
 use crate::store::AppStore;
 use crate::theme_tokens::{
     EASE_DECEL, MOTION_SHEET_MS, bg_surface, effective_duration, on_surface,
@@ -64,8 +65,8 @@ pub fn render_root(store: AppStore) -> impl IntoElement {
         let s = store.clone();
         let r = resolved_layout.clone();
         move || {
-            !s.show_account_panel.get()
-                && s.show_mobile_sheet.get()
+            !s.ui.show_account_panel.get()
+                && s.ui.show_mobile_sheet.get()
                 && r() == DeviceLayout::Mobile
         }
     };
@@ -101,7 +102,7 @@ pub fn render_root(store: AppStore) -> impl IntoElement {
                 })
                 .child(render_top_bar(store.clone(), resolved_layout))
                 .child(
-                    when(move || s_acct.show_account_panel.get(), {
+                    when(move || s_acct.ui.show_account_panel.get(), {
                         let s = store.clone();
                         let r = r_acct.clone();
                         move || render_account_panel(s.clone(), r.clone())
@@ -130,7 +131,7 @@ pub fn render_root(store: AppStore) -> impl IntoElement {
                 ),
         )
         .child(when(
-            move || !s_sheet_vis.show_account_panel.get() && r_sheet() == DeviceLayout::Mobile,
+            move || !s_sheet_vis.ui.show_account_panel.get() && r_sheet() == DeviceLayout::Mobile,
             move || render_mobile_fullscreen_sheet(s_sheet_body.clone()),
         ))
 }

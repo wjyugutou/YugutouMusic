@@ -44,10 +44,10 @@ pub(super) fn render_folder_import_box(store: AppStore) -> impl IntoElement {
                         .border_1()
                         .border_color(outline_variant())
                         .text_color(on_surface())
-                        .value(move || s_val.folder_input.get())
+                        .value(move || s_val.ui.folder_input.get())
                         .placeholder("收藏夹 ID / ml号 / 链接")
                         .placeholder_color(placeholder_hsla())
-                        .on_change(move |v: &str| s_chg.folder_input.set(v.to_owned()))
+                        .on_change(move |v: &str| s_chg.ui.set_folder_input(v.to_owned()))
                         .on_submit(move |_: &str| s_sub.import_folder_from_input()),
                 )
                 .child(primary_pill_btn("导入", None, move || {

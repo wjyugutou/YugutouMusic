@@ -75,7 +75,7 @@ impl LyricsService {
         let subtitle_tracks = match bili_res {
             Ok(list) => list,
             Err(err) => {
-                eprintln!("[lyrics] 获取 B站字幕列表失败 ({}): {err}", track.bvid);
+                log::warn!("[lyrics] 获取 B站字幕列表失败 ({}): {err}", track.bvid);
                 remote_err = Some(err);
                 Vec::new()
             }
@@ -84,7 +84,7 @@ impl LyricsService {
         let (lrclib_synced, lrclib_plain) = match lrclib_res {
             Ok(pair) => pair,
             Err(err) => {
-                eprintln!("[lyrics] 查询 LRCLIB 失败 ({}): {err}", track.title);
+                log::warn!("[lyrics] 查询 LRCLIB 失败 ({}): {err}", track.title);
                 if remote_err.is_none() {
                     remote_err = Some(err);
                 }
@@ -115,7 +115,7 @@ impl LyricsService {
                 }
                 Ok(_) => {}
                 Err(err) => {
-                    eprintln!("[lyrics] 下载 B站 CC 字幕失败 ({}): {err}", sub.lan);
+                    log::warn!("[lyrics] 下载 B站 CC 字幕失败 ({}): {err}", sub.lan);
                     if remote_err.is_none() {
                         remote_err = Some(err);
                     }
@@ -150,7 +150,7 @@ impl LyricsService {
                 }
                 Ok(_) => {}
                 Err(err) => {
-                    eprintln!("[lyrics] 下载 B站 AI 字幕失败 ({}): {err}", sub.lan);
+                    log::warn!("[lyrics] 下载 B站 AI 字幕失败 ({}): {err}", sub.lan);
                     if remote_err.is_none() {
                         remote_err = Some(err);
                     }

@@ -1,9 +1,9 @@
 //! Android Mobile shell: narrow single-column layout with horizontal folder pills,
 //! 56px touch rows, bottom mini-player, and full-screen now-playing sheet.
 
-use apm_core::format_duration;
 use nsh_core::prelude::*;
 
+use crate::format::format_duration;
 use crate::icons::{Icon, icon, icon_reactive};
 use crate::store::{AppStore, MobileTab};
 use crate::theme_tokens::{
@@ -53,7 +53,7 @@ pub(super) fn render_mobile_layout(store: AppStore) -> impl IntoElement {
         )
         .child(
             when(
-                move || s_tab.mobile_tab.get() == MobileTab::Favorites,
+                move || s_tab.ui.mobile_tab.get() == MobileTab::Favorites,
                 move || {
                     view()
                         .flex_1()
@@ -67,7 +67,7 @@ pub(super) fn render_mobile_layout(store: AppStore) -> impl IntoElement {
             .otherwise(move || {
                 let st = s_tab_tracks.clone();
                 let s_list = s_trk.clone();
-                when(move || st.mobile_tab.get() == MobileTab::NowPlaying, {
+                when(move || st.ui.mobile_tab.get() == MobileTab::NowPlaying, {
                     let s_np = s_list.clone();
                     move || render_mobile_inline_now_playing(s_np.clone())
                 })
@@ -99,7 +99,7 @@ fn mobile_tab_chip(store: AppStore, tab: MobileTab) -> impl IntoElement {
         .py(px(6.0))
         .rounded_full()
         .bg(move || {
-            if s_act.mobile_tab.get() == tab {
+            if s_act.ui.mobile_tab.get() == tab {
                 secondary_container()
             } else {
                 bg_surface_container()
@@ -109,7 +109,7 @@ fn mobile_tab_chip(store: AppStore, tab: MobileTab) -> impl IntoElement {
         .transition()
         .hover(|s| {
             s.bg(move || {
-                if s_hov.mobile_tab.get() == tab {
+                if s_hov.ui.mobile_tab.get() == tab {
                     secondary_container_hover()
                 } else {
                     bg_surface_high()
@@ -119,9 +119,9 @@ fn mobile_tab_chip(store: AppStore, tab: MobileTab) -> impl IntoElement {
         .active(|s| s.opacity(0.75))
         .on_press(move || {
             if tab == MobileTab::NowPlaying {
-                s_clk.show_mobile_sheet.set(true);
+                s_clk.ui.open_mobile_sheet();
             } else {
-                s_clk.mobile_tab.set(tab);
+                s_clk.ui.set_mobile_tab(tab);
             }
         })
         .child(
@@ -129,7 +129,7 @@ fn mobile_tab_chip(store: AppStore, tab: MobileTab) -> impl IntoElement {
                 .text_size(px(13.0))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(move || {
-                    if s_fg.mobile_tab.get() == tab {
+                    if s_fg.ui.mobile_tab.get() == tab {
                         primary()
                     } else {
                         on_surface_variant()
@@ -162,28 +162,28 @@ fn render_mobile_mini_player(store: AppStore) -> impl IntoElement {
         .duration(move || effective_duration(280.0))
         .ease_bezier(EASE_DECEL.0, EASE_DECEL.1, EASE_DECEL.2, EASE_DECEL.3)
         .translate_y(move || {
-            if s_dock_ty.show_mobile_sheet.get() {
+            if s_dock_ty.ui.show_mobile_sheet.get() {
                 px(-28.0)
             } else {
                 px(0.0)
             }
         })
         .scale(move || {
-            if s_dock_sc.show_mobile_sheet.get() {
+            if s_dock_sc.ui.show_mobile_sheet.get() {
                 1.03_f32
             } else {
                 1.0_f32
             }
         })
         .opacity(move || {
-            if s_dock_op.show_mobile_sheet.get() {
+            if s_dock_op.ui.show_mobile_sheet.get() {
                 0.0_f32
             } else {
                 1.0_f32
             }
         })
         .pointer_events(move || {
-            if s_dock_pe.show_mobile_sheet.get() {
+            if s_dock_pe.ui.show_mobile_sheet.get() {
                 PointerEvents::None
             } else {
                 PointerEvents::Auto
@@ -218,7 +218,7 @@ fn render_mobile_mini_player(store: AppStore) -> impl IntoElement {
                                 .ease_out()
                                 .hover(|s| s.bg(bg_surface_high_hover()))
                                 .active(|s| s.scale(0.95).opacity(0.82))
-                                .on_press(move || s_open.show_mobile_sheet.set(true))
+                                .on_press(move || s_open.ui.open_mobile_sheet())
                                 .child(cover_art_reactive(
                                     move || {
                                         s_cover
@@ -337,46 +337,46 @@ pub(super) fn render_mobile_fullscreen_sheet(store: AppStore) -> impl IntoElemen
         .duration(move || effective_duration(MOTION_SHEET_MS))
         .ease_bezier(EASE_DECEL.0, EASE_DECEL.1, EASE_DECEL.2, EASE_DECEL.3)
         .translate_y(move || {
-            if s_ty.show_mobile_sheet.get() {
+            if s_ty.ui.show_mobile_sheet.get() {
                 px(0.0)
             } else {
                 px((f32::from(window().height) - 84.0).max(320.0))
             }
         })
         .scale(move || {
-            if s_sc.show_mobile_sheet.get() {
+            if s_sc.ui.show_mobile_sheet.get() {
                 1.0_f32
             } else {
                 0.94_f32
             }
         })
         .opacity(move || {
-            if s_op.show_mobile_sheet.get() {
+            if s_op.ui.show_mobile_sheet.get() {
                 1.0_f32
             } else {
                 0.0_f32
             }
         })
         .rounded(move || {
-            if s_rd.show_mobile_sheet.get() {
+            if s_rd.ui.show_mobile_sheet.get() {
                 px(0.0)
             } else {
                 px(24.0)
             }
         })
         .pointer_events(move || {
-            if s_pe.show_mobile_sheet.get() {
+            if s_pe.ui.show_mobile_sheet.get() {
                 PointerEvents::Auto
             } else {
                 PointerEvents::None
             }
         })
         .child(when(
-            move || s_back_vis.show_mobile_sheet.get(),
+            move || s_back_vis.ui.show_mobile_sheet.get(),
             move || {
                 let s = s_back.clone();
                 on_back_press(move || {
-                    s.show_mobile_sheet.set(false);
+                    s.ui.close_mobile_sheet();
                     true
                 });
             },
@@ -419,7 +419,7 @@ fn render_mobile_player_content(store: AppStore, show_collapse: bool) -> impl In
                     icon_btn(
                         44.0,
                         false,
-                        move || s_close.show_mobile_sheet.set(false),
+                        move || s_close.ui.close_mobile_sheet(),
                         move || icon(Icon::ChevronDown, 26.0, on_surface_hsla()),
                     )
                     .into_element()
@@ -450,12 +450,11 @@ fn render_mobile_player_content(store: AppStore, show_collapse: bool) -> impl In
                         })
                         .active(|s| s.scale(0.95).opacity(0.82))
                         .on_press(move || {
-                            let cur = s_mode_btn.show_mobile_lyrics.get_untracked();
-                            s_mode_btn.show_mobile_lyrics.set(!cur);
+                            s_mode_btn.ui.toggle_mobile_lyrics();
                         })
                         .child(
                             text(move || {
-                                if s_mode_lbl.show_mobile_lyrics.get() {
+                                if s_mode_lbl.ui.show_mobile_lyrics.get() {
                                     "封面"
                                 } else {
                                     "歌词"
@@ -501,28 +500,28 @@ fn render_mobile_player_content(store: AppStore, show_collapse: bool) -> impl In
                         .duration(move || effective_duration(220.0))
                         .ease_bezier(EASE_DECEL.0, EASE_DECEL.1, EASE_DECEL.2, EASE_DECEL.3)
                         .opacity(move || {
-                            if !s_cov_op.show_mobile_lyrics.get() {
+                            if !s_cov_op.ui.show_mobile_lyrics.get() {
                                 1.0_f32
                             } else {
                                 0.0_f32
                             }
                         })
                         .translate_y(move || {
-                            if !s_cov_ty.show_mobile_lyrics.get() {
+                            if !s_cov_ty.ui.show_mobile_lyrics.get() {
                                 px(0.0)
                             } else {
                                 px(12.0)
                             }
                         })
                         .scale(move || {
-                            if !s_cov_sc.show_mobile_lyrics.get() {
+                            if !s_cov_sc.ui.show_mobile_lyrics.get() {
                                 1.0_f32
                             } else {
                                 0.98_f32
                             }
                         })
                         .pointer_events(move || {
-                            if !s_cov_pe.show_mobile_lyrics.get() {
+                            if !s_cov_pe.ui.show_mobile_lyrics.get() {
                                 PointerEvents::Auto
                             } else {
                                 PointerEvents::None
@@ -595,28 +594,28 @@ fn render_mobile_player_content(store: AppStore, show_collapse: bool) -> impl In
                         .duration(move || effective_duration(220.0))
                         .ease_bezier(EASE_DECEL.0, EASE_DECEL.1, EASE_DECEL.2, EASE_DECEL.3)
                         .opacity(move || {
-                            if s_lyr_op.show_mobile_lyrics.get() {
+                            if s_lyr_op.ui.show_mobile_lyrics.get() {
                                 1.0_f32
                             } else {
                                 0.0_f32
                             }
                         })
                         .translate_y(move || {
-                            if s_lyr_ty.show_mobile_lyrics.get() {
+                            if s_lyr_ty.ui.show_mobile_lyrics.get() {
                                 px(0.0)
                             } else {
                                 px(12.0)
                             }
                         })
                         .scale(move || {
-                            if s_lyr_sc.show_mobile_lyrics.get() {
+                            if s_lyr_sc.ui.show_mobile_lyrics.get() {
                                 1.0_f32
                             } else {
                                 0.98_f32
                             }
                         })
                         .pointer_events(move || {
-                            if s_lyr_pe.show_mobile_lyrics.get() {
+                            if s_lyr_pe.ui.show_mobile_lyrics.get() {
                                 PointerEvents::Auto
                             } else {
                                 PointerEvents::None
@@ -704,8 +703,7 @@ fn render_mobile_player_content(store: AppStore, show_collapse: bool) -> impl In
                             46.0,
                             false,
                             move || {
-                                let cur = s_lyr_btn.show_mobile_lyrics.get_untracked();
-                                s_lyr_btn.show_mobile_lyrics.set(!cur);
+                                s_lyr_btn.ui.toggle_mobile_lyrics();
                             },
                             move || icon(Icon::Lyrics, 22.0, primary_hsla()),
                         )),

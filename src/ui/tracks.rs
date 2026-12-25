@@ -1,9 +1,10 @@
 //! Shared track widgets: toolbar (title cleaning, play all, search) and track list rows.
 
-use apm_core::{Track, format_duration};
+use apm_core::Track;
 use nsh_core::element::input;
 use nsh_core::prelude::*;
 
+use crate::format::format_duration;
 use crate::icons::{Icon, icon};
 use crate::store::AppStore;
 use crate::theme_tokens::{
@@ -120,10 +121,10 @@ pub(super) fn render_tracks_toolbar(store: AppStore, density: Density) -> impl I
                         .flex_1()
                         .py(px(9.0))
                         .text_color(on_surface())
-                        .value(move || s_search_v.search_query.get())
+                        .value(move || s_search_v.ui.search_query.get())
                         .placeholder("搜索歌名 / UP主 / BV号...")
                         .placeholder_color(placeholder_hsla())
-                        .on_change(move |v: &str| s_search_c.search_query.set(v.to_owned())),
+                        .on_change(move |v: &str| s_search_c.ui.set_search_query(v.to_owned())),
                 ),
         )
 }
@@ -372,7 +373,7 @@ pub(super) fn render_track_list(store: AppStore, density: Density) -> impl IntoE
                                             move || {
                                                 let id = track_sig.get_untracked().id;
                                                 s_l.play_track_by_id(&id);
-                                                s_l.show_lyrics_drawer.set(true);
+                                                s_l.ui.open_lyrics_drawer();
                                             },
                                             move || {
                                                 icon(Icon::Lyrics, 16.0, on_surface_variant_hsla())

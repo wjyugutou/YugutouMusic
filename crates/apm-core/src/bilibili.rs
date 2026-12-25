@@ -7,7 +7,6 @@ use tokio::sync::{Mutex, RwLock};
 use url::Url;
 
 use crate::error::{ApmError, Result};
-pub use crate::http::{BILI_ORIGIN, BILI_REFERER, BILI_USER_AGENT};
 use crate::http::{build_bili_api_client, build_bili_media_client};
 use crate::lyrics::{LyricLine, from_bili_subtitle};
 use crate::models::{
@@ -730,7 +729,11 @@ impl BiliClient {
 
     /// Fetches available subtitle tracks (manual CC & AI) for `(bvid, cid)` via WBI `player/wbi/v2`.
     /// If `cid == 0`, automatically resolves the first part's `cid` via `/x/web-interface/view`.
-    pub async fn fetch_subtitle_tracks(&self, bvid: &str, cid: u64) -> Result<Vec<SubtitleTrack>> {
+    pub(crate) async fn fetch_subtitle_tracks(
+        &self,
+        bvid: &str,
+        cid: u64,
+    ) -> Result<Vec<SubtitleTrack>> {
         let cid = self.resolve_cid(bvid, cid).await?;
         let endpoint = format!("{}/x/player/wbi/v2", self.api_base);
         let params = [("bvid", bvid.to_owned()), ("cid", cid.to_string())];
@@ -758,7 +761,7 @@ impl BiliClient {
 
 /// Metadata for a Bilibili video subtitle track (CC or AI-generated).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SubtitleTrack {
+pub(crate) struct SubtitleTrack {
     pub lan: String,
     pub lan_doc: String,
     pub subtitle_url: String,
@@ -767,7 +770,7 @@ pub struct SubtitleTrack {
 
 /// Picks the preferred `(manual_cc, ai_fallback)` subtitle tracks by language priority:
 /// `zh-CN` / `zh-Hans` / `zh-Hant` > `ja` > `en` > other.
-pub fn pick_subtitle_tracks(
+pub(crate) fn pick_subtitle_tracks(
     tracks: &[SubtitleTrack],
 ) -> (Option<&SubtitleTrack>, Option<&SubtitleTrack>) {
     let manual = tracks

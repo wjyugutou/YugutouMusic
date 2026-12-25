@@ -1,9 +1,9 @@
 //! Adaptive top navigation bar across Desktop, Car Driving, and Mobile layouts.
 
-use apm_core::DeviceLayout;
 use nsh_core::prelude::*;
 
 use crate::icons::{Icon, brand_logo, icon};
+use crate::layout::DeviceLayout;
 use crate::store::AppStore;
 use crate::theme_tokens::{
     bg_surface_high, bg_surface_high_hover, bg_surface_low, on_surface, on_surface_variant,
@@ -206,13 +206,12 @@ pub(super) fn render_top_bar(
                         })
                         .active(|s| s.opacity(0.75))
                         .on_press(move || {
-                            let cur = s_acct.show_account_panel.get_untracked();
-                            s_acct.show_account_panel.set(!cur);
+                            s_acct.ui.toggle_account_panel();
                         })
                         .child(icon(Icon::Person, 15.0, primary_hsla()))
                         .child(
                             text(move || {
-                                if s_acct_lbl.show_account_panel.get() {
+                                if s_acct_lbl.ui.show_account_panel.get() {
                                     "返回播放器".into()
                                 } else if let Some(sess) = s_acct_lbl.session.get() {
                                     if sess.username.is_empty() {

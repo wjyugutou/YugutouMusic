@@ -121,6 +121,7 @@ version = "0.2.0"
 dependencies = [
  "fastrand",
  "hex",
+ "log",
  "md-5",
  "qrcode",
  "reqwest",

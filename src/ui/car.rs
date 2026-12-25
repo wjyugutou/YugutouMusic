@@ -1,9 +1,9 @@
 //! BYD Seal 06EV 12.8" DiLink 100 car driving shell:
 //! low-glare dark surfaces, ≥60px anti-mistouch controls, zero text inputs.
 
-use apm_core::format_duration;
 use nsh_core::prelude::*;
 
+use crate::format::format_duration;
 use crate::icons::{Icon, icon, icon_reactive};
 use crate::store::AppStore;
 use crate::theme_tokens::{
@@ -84,13 +84,12 @@ pub(super) fn render_car_layout(store: AppStore) -> impl IntoElement {
                                 })
                                 .active(|s| s.scale(0.95).opacity(0.82))
                                 .on_press(move || {
-                                    let cur = s_lyr_toggle.show_driving_lyrics.get_untracked();
-                                    s_lyr_toggle.show_driving_lyrics.set(!cur);
+                                    s_lyr_toggle.ui.toggle_driving_lyrics();
                                 })
                                 .child(icon(Icon::Lyrics, 20.0, primary_hsla()))
                                 .child(
                                     text(move || {
-                                        if s_lyr_lbl.show_driving_lyrics.get() {
+                                        if s_lyr_lbl.ui.show_driving_lyrics.get() {
                                             "看封面"
                                         } else {
                                             "看歌词"
@@ -136,28 +135,28 @@ pub(super) fn render_car_layout(store: AppStore) -> impl IntoElement {
                                 .duration(move || effective_duration(MOTION_STAGE_MS))
                                 .ease_bezier(EASE_DECEL.0, EASE_DECEL.1, EASE_DECEL.2, EASE_DECEL.3)
                                 .opacity(move || {
-                                    if !s_cov_op.show_driving_lyrics.get() {
+                                    if !s_cov_op.ui.show_driving_lyrics.get() {
                                         1.0_f32
                                     } else {
                                         0.0_f32
                                     }
                                 })
                                 .translate_y(move || {
-                                    if !s_cov_ty.show_driving_lyrics.get() {
+                                    if !s_cov_ty.ui.show_driving_lyrics.get() {
                                         px(0.0)
                                     } else {
                                         px(10.0)
                                     }
                                 })
                                 .scale(move || {
-                                    if !s_cov_sc.show_driving_lyrics.get() {
+                                    if !s_cov_sc.ui.show_driving_lyrics.get() {
                                         1.0_f32
                                     } else {
                                         0.98_f32
                                     }
                                 })
                                 .pointer_events(move || {
-                                    if !s_cov_pe.show_driving_lyrics.get() {
+                                    if !s_cov_pe.ui.show_driving_lyrics.get() {
                                         PointerEvents::Auto
                                     } else {
                                         PointerEvents::None
@@ -240,28 +239,28 @@ pub(super) fn render_car_layout(store: AppStore) -> impl IntoElement {
                                 .duration(move || effective_duration(MOTION_STAGE_MS))
                                 .ease_bezier(EASE_DECEL.0, EASE_DECEL.1, EASE_DECEL.2, EASE_DECEL.3)
                                 .opacity(move || {
-                                    if s_lyr_op.show_driving_lyrics.get() {
+                                    if s_lyr_op.ui.show_driving_lyrics.get() {
                                         1.0_f32
                                     } else {
                                         0.0_f32
                                     }
                                 })
                                 .translate_y(move || {
-                                    if s_lyr_ty.show_driving_lyrics.get() {
+                                    if s_lyr_ty.ui.show_driving_lyrics.get() {
                                         px(0.0)
                                     } else {
                                         px(10.0)
                                     }
                                 })
                                 .scale(move || {
-                                    if s_lyr_sc.show_driving_lyrics.get() {
+                                    if s_lyr_sc.ui.show_driving_lyrics.get() {
                                         1.0_f32
                                     } else {
                                         0.98_f32
                                     }
                                 })
                                 .pointer_events(move || {
-                                    if s_lyr_pe.show_driving_lyrics.get() {
+                                    if s_lyr_pe.ui.show_driving_lyrics.get() {
                                         PointerEvents::Auto
                                     } else {
                                         PointerEvents::None
