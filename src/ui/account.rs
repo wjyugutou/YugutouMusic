@@ -15,7 +15,10 @@ use crate::theme_tokens::{
     outline_bright, primary, primary_border_soft, primary_hsla, primary_tint_bg,
 };
 
-use super::components::{CyberBadgeTone, cyber_badge, cyber_primary_btn, cyber_secondary_btn};
+use super::components::{
+    CyberBadgeTone, cyber_badge, cyber_icon_outline_btn, cyber_muted_btn, cyber_primary_btn,
+    cyber_secondary_btn,
+};
 use super::updater_card::render_updater_card;
 
 pub(super) fn render_account_panel(
@@ -114,7 +117,7 @@ pub(super) fn render_account_panel(
                                         }
                                     }),
                                 )
-                                .child(settings_icon_btn(
+                                .child(cyber_icon_outline_btn(
                                     "同步我的收藏夹",
                                     Icon::Sync,
                                     primary_hsla(),
@@ -227,13 +230,13 @@ pub(super) fn render_account_panel(
                                 .flex_wrap()
                                 .items_center()
                                 .gap_2()
-                                .child(settings_icon_btn(
+                                .child(cyber_icon_outline_btn(
                                     "清理本地缓存（含歌词）",
                                     Icon::DeleteSweep,
                                     error_hsla(),
                                     move || s_cache_clr.clear_cache(),
                                 ))
-                                .child(settings_icon_btn(
+                                .child(cyber_icon_outline_btn(
                                     "复制多端同步配置",
                                     Icon::ContentCopy,
                                     primary_hsla(),
@@ -383,7 +386,9 @@ fn render_mobile_login_card(store: AppStore) -> impl IntoElement {
                         move || "复制登录链接".into(),
                         move || s_cp.copy_qr_login_url(),
                     ))
-                    .child(qr_close_btn(move || s_cl.dismiss_qr_login()))
+                    .child(cyber_muted_btn("关闭", "关闭二维码", move || {
+                        s_cl.dismiss_qr_login()
+                    }))
             },
         ))
         .child(when(
@@ -457,32 +462,10 @@ fn render_desktop_login_card(store: AppStore) -> impl IntoElement {
                                 )
                             },
                         ))
-                        .child(qr_close_btn(move || s_close.dismiss_qr_login())),
+                        .child(cyber_muted_btn("关闭", "关闭二维码", move || {
+                            s_close.dismiss_qr_login()
+                        })),
                 ),
-        )
-}
-
-fn qr_close_btn(on_click: impl Fn() + 'static) -> impl IntoElement {
-    button()
-        .accessibility_label("关闭二维码")
-        .px(px(12.0))
-        .py(px(7.0))
-        .rounded(px(RADIUS_DEFAULT))
-        .bg(bg_surface())
-        .border_1()
-        .border_color(outline())
-        .cursor_pointer()
-        .transition_all()
-        .duration(move || effective_duration(MOTION_STATE_MS))
-        .ease_out()
-        .hover(|s| s.bg(bg_surface_card_hover()).border_color(outline_bright()))
-        .active(|s| s.scale(0.96))
-        .on_press(on_click)
-        .child(
-            text("关闭")
-                .text_size(px(12.5))
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(on_surface_variant()),
         )
 }
 
@@ -520,45 +503,6 @@ fn settings_card<B: IntoElement>(
                         ),
                 )
                 .child(trailing_badge),
-        )
-}
-
-fn settings_icon_btn(
-    label: &'static str,
-    ico: Icon,
-    icon_color: Hsla,
-    on_click: impl Fn() + 'static,
-) -> impl IntoElement {
-    button()
-        .accessibility_label(label)
-        .flex_row()
-        .items_center()
-        .justify_center()
-        .gap(px(6.0))
-        .px(px(14.0))
-        .py(px(8.0))
-        .flex_shrink_0()
-        .rounded(px(RADIUS_DEFAULT))
-        .bg(bg_surface_card())
-        .border_1()
-        .border_color(outline_bright())
-        .cursor_pointer()
-        .transition_all()
-        .duration(move || effective_duration(MOTION_STATE_MS))
-        .ease_out()
-        .hover(|s| {
-            s.bg(bg_surface_card_hover())
-                .border_color(primary())
-                .shadow(glow_primary())
-        })
-        .active(|s| s.scale(0.96))
-        .on_press(on_click)
-        .child(icon(ico, 15.0, icon_color))
-        .child(
-            text(label)
-                .text_size(px(13.0))
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(on_surface()),
         )
 }
 

@@ -25,6 +25,8 @@ pub struct AppConfig {
     pub last_folder_id: Option<u64>,
     #[serde(default)]
     pub last_track_id: Option<String>,
+    #[serde(default)]
+    pub skipped_update_version: Option<String>,
 }
 
 const fn default_volume() -> f32 {
@@ -46,6 +48,7 @@ impl Default for AppConfig {
             clean_titles: true,
             last_folder_id: None,
             last_track_id: None,
+            skipped_update_version: None,
         }
     }
 }
@@ -63,6 +66,7 @@ impl AppConfig {
     pub fn export_sync_json(&self) -> Result<String, serde_json::Error> {
         let mut sanitized = self.clone();
         sanitized.session = None;
+        sanitized.skipped_update_version = None;
         serde_json::to_string_pretty(&sanitized)
     }
 }

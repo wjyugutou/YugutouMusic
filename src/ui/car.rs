@@ -270,7 +270,10 @@ fn render_car_driving_lyrics_view(store: AppStore) -> impl IntoElement {
         .gap(px(12.0))
         .child(
             view()
+                .w_full()
                 .flex_row()
+                .flex_wrap()
+                .flex_shrink_0()
                 .items_center()
                 .justify_between()
                 .gap(px(12.0))
@@ -297,6 +300,7 @@ fn render_car_driving_lyrics_view(store: AppStore) -> impl IntoElement {
                     button()
                         .accessibility_label("返回曲目列表")
                         .flex_row()
+                        .flex_shrink_0()
                         .items_center()
                         .gap(px(6.0))
                         .h(px(40.0))

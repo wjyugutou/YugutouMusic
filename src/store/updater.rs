@@ -2,7 +2,9 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use apm_core::{ReleaseAsset, ReleaseInfo, fetch_latest_github_release, is_newer_version};
+use apm_core::{
+    ReleaseAsset, ReleaseInfo, fetch_latest_github_release, is_newer_version, normalize_version,
+};
 use nsh_core::prelude::*;
 use nsh_core::runtime::{UpdatePrompt, UpdatePromptOptions, prompt_for_update};
 
@@ -57,6 +59,7 @@ pub enum UpdaterPhase {
     Available(UpdateAvailableInfo),
     Downloading(UpdateDownloadProgress),
     ReadyToInstall(UpdateReadyInfo),
+    Installing(UpdateReadyInfo),
     UpToDate,
     Error(String),
 }
@@ -67,11 +70,18 @@ impl UpdaterPhase {
     }
 
     pub const fn is_busy(&self) -> bool {
-        matches!(self, Self::Checking | Self::Downloading(_))
+        matches!(self, Self::Checking | Self::Downloading(_) | Self::Installing(_))
     }
 
     pub const fn has_actionable_update(&self) -> bool {
         matches!(self, Self::Available(_) | Self::ReadyToInstall(_))
+    }
+
+    pub const fn is_protected_from_background_prompt(&self) -> bool {
+        matches!(
+            self,
+            Self::Downloading(_) | Self::ReadyToInstall(_) | Self::Installing(_)
+        )
     }
 }
 
@@ -124,22 +134,13 @@ pub(crate) fn pick_platform_asset(assets: &[ReleaseAsset]) -> Option<&ReleaseAss
     assets.first()
 }
 
-fn normalize_display_version(raw: &str) -> String {
-    let trimmed = raw.trim();
-    trimmed
-        .strip_prefix('v')
-        .or_else(|| trimmed.strip_prefix('V'))
-        .unwrap_or(trimmed)
-        .to_owned()
-}
-
 fn build_available_info(
     prompt: Option<&UpdatePrompt>,
     release: Option<&ReleaseInfo>,
 ) -> UpdateAvailableInfo {
     let matched_asset = release.and_then(|r| pick_platform_asset(&r.assets));
     let version = prompt
-        .map(|p| normalize_display_version(&p.version))
+        .map(|p| normalize_version(&p.version).to_owned())
         .filter(|v| !v.is_empty())
         .or_else(|| release.map(|r| r.version.clone()))
         .unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_owned());
@@ -169,16 +170,74 @@ fn build_available_info(
     }
 }
 
+/// Merges a late-arriving `nsh/updater` prompt into an already-populated `Available` card
+/// of the same version without discarding GitHub Releases metadata (date, asset size, notes).
+pub(crate) fn merge_available_info(
+    existing: &UpdateAvailableInfo,
+    incoming: UpdateAvailableInfo,
+) -> UpdateAvailableInfo {
+    if existing.version != incoming.version {
+        return incoming;
+    }
+    UpdateAvailableInfo {
+        version: existing.version.clone(),
+        published_date: incoming.published_date.or_else(|| existing.published_date.clone()),
+        asset_name: incoming.asset_name.or_else(|| existing.asset_name.clone()),
+        asset_size: incoming.asset_size.or(existing.asset_size),
+        notes_lines: if incoming.notes_lines.is_empty() {
+            existing.notes_lines.clone()
+        } else {
+            incoming.notes_lines
+        },
+        download_url: if existing.download_url != RELEASES_URL {
+            existing.download_url.clone()
+        } else {
+            incoming.download_url
+        },
+        can_install_in_app: existing.can_install_in_app || incoming.can_install_in_app,
+    }
+}
+
 impl AppStore {
     /// Handles an `nsh/updater` prompt intercepted via `set_update_presenter`
     /// so packaged desktop builds render the Cyber-HUD inline updater instead of
     /// opening a separate default popup window.
     pub(super) fn on_nsh_update_prompt(&self, prompt: UpdatePrompt) {
-        let info = build_available_info(Some(&prompt), None);
-        let version = info.version.clone();
-        *self.updater_prompt.borrow_mut() = Some(prompt);
+        if self
+            .updater_phase
+            .with_untracked(UpdaterPhase::is_protected_from_background_prompt)
+        {
+            return;
+        }
+
+        let prompt_ver = normalize_version(&prompt.version).to_owned();
+        let is_startup_check = self.updater_generation.get() == 0;
+        if is_startup_check
+            && !prompt_ver.is_empty()
+            && self.skipped_update_version.borrow().as_deref() == Some(prompt_ver.as_str())
+        {
+            return;
+        }
+
+        *self.updater_prompt.borrow_mut() = Some(prompt.clone());
+
+        // When a manual `check_for_updates` is already in step 1 (`Checking`),
+        // keep the checking state until step 2 enriches the prompt with GitHub metadata.
+        if self
+            .updater_phase
+            .with_untracked(|p| matches!(p, UpdaterPhase::Checking))
+        {
+            return;
+        }
+
+        let incoming = build_available_info(Some(&prompt), None);
+        let merged = self.updater_phase.with_untracked(|phase| match phase {
+            UpdaterPhase::Available(existing) => merge_available_info(existing, incoming.clone()),
+            _ => incoming.clone(),
+        });
+        let version = merged.version.clone();
         self.updater_last_checked.set(Some("刚刚".into()));
-        self.updater_phase.set(UpdaterPhase::Available(info));
+        self.updater_phase.set(UpdaterPhase::Available(merged));
         self.status_message
             .set(format!("发现新版本 v{version}，可在设置页查看并更新"));
     }
@@ -191,7 +250,10 @@ impl AppStore {
         if let Some(prev) = self.updater_task.borrow_mut().take() {
             prev.cancel();
         }
-        let upd_gen = self.updater_generation.get().wrapping_add(1);
+        if self.skipped_update_version.borrow_mut().take().is_some() {
+            self.persist();
+        }
+        let upd_gen = self.updater_generation.get().wrapping_add(1).max(1);
         self.updater_generation.set(upd_gen);
         *self.updater_prompt.borrow_mut() = None;
 
@@ -383,19 +445,26 @@ impl AppStore {
             return;
         }
 
-        // On Android packaged builds without desktop presenter, let `nsh/updater` handle APK install
-        // if configured; otherwise open the matched installer or GitHub Releases page directly.
+        // On Android packaged builds without desktop presenter, let `nsh/updater` handle
+        // the native update dialog & APK install flow directly (avoiding unconditionally
+        // launching the browser if the user dismisses the dialog). Debug builds without
+        // packaged updater metadata fall back to opening the matched release URL.
         if cfg!(target_os = "android") {
+            if cfg!(debug_assertions) {
+                let url = info.download_url;
+                let version = info.version;
+                let _ = open_url(url);
+                self.status_message
+                    .set(format!("已在浏览器打开 v{version} 安装包下载页"));
+                return;
+            }
             let lang = locale().as_str().to_owned();
-            let fallback_url = info.download_url.clone();
             let store = self.clone();
-            self.spawn_store(async move {
+            let task = self.spawn_store(async move {
                 prompt_for_update(UpdatePromptOptions::default().quiet(false).locale(lang)).await;
-                let _ = open_url(fallback_url).await;
-                store
-                    .status_message
-                    .set("已触发 Android 更新流程 / 打开发布下载页".into());
+                store.status_message.set("已触发 Android 更新流程".into());
             });
+            *self.updater_task.borrow_mut() = Some(task);
             return;
         }
 
@@ -408,35 +477,52 @@ impl AppStore {
 
     /// Installs the verified update package and restarts the application.
     pub fn install_and_restart_update(&self) {
+        if self.updater_phase.with_untracked(|p| p.is_busy()) {
+            return;
+        }
+        let ready = match self.updater_phase.get_untracked() {
+            UpdaterPhase::ReadyToInstall(info) => info,
+            _ => return,
+        };
         let Some(prompt) = self.updater_prompt.borrow().clone() else {
             self.open_releases_page();
             return;
         };
-        let version = match self.updater_phase.get_untracked() {
-            UpdaterPhase::ReadyToInstall(info) => info.version,
-            _ => String::new(),
-        };
+        let version = ready.version.clone();
+        self.updater_phase.set(UpdaterPhase::Installing(ready));
         self.status_message
             .set(format!("正在重启应用并安装 v{version}..."));
 
         let store = self.clone();
-        self.spawn_store(async move {
+        let task = self.spawn_store(async move {
             if let Err(err) = prompt.install_and_restart().await {
                 let msg = format!("启动更新安装失败：{err}");
                 store.updater_phase.set(UpdaterPhase::Error(msg.clone()));
                 store.status_message.set(msg);
             }
         });
+        *self.updater_task.borrow_mut() = Some(task);
     }
 
     /// Schedules the verified update package to install when the app exits.
     pub fn install_update_on_quit(&self) {
+        if self.updater_phase.with_untracked(|p| p.is_busy()) {
+            return;
+        }
+        let ready = match self.updater_phase.get_untracked() {
+            UpdaterPhase::ReadyToInstall(info) => info,
+            _ => return,
+        };
         let Some(prompt) = self.updater_prompt.borrow().clone() else {
             self.updater_phase.set(UpdaterPhase::Idle);
             return;
         };
+        self.updater_phase.set(UpdaterPhase::Installing(ready));
+        self.status_message
+            .set("正在校验并排期退出时安装更新...".into());
+
         let store = self.clone();
-        self.spawn_store(async move {
+        let task = self.spawn_store(async move {
             match prompt.install_on_quit().await {
                 Ok(()) => {
                     store.updater_phase.set(UpdaterPhase::Idle);
@@ -451,16 +537,21 @@ impl AppStore {
                 }
             }
         });
+        *self.updater_task.borrow_mut() = Some(task);
     }
 
-    /// Dismisses the available update notice and persists the skipped version in `nsh/updater`.
+    /// Dismisses the available update notice and remembers the skipped version for
+    /// startup auto-checks without locking out manual `check_for_updates` in-app installs.
     pub fn skip_available_update(&self) {
         let version = match self.updater_phase.get_untracked() {
             UpdaterPhase::Available(info) => info.version,
             _ => String::new(),
         };
-        if let Some(prompt) = self.updater_prompt.borrow_mut().take() {
-            prompt.skip();
+        *self.updater_prompt.borrow_mut() = None;
+        if !version.is_empty() {
+            *self.skipped_update_version.borrow_mut() =
+                Some(normalize_version(&version).to_owned());
+            self.persist();
         }
         self.updater_phase.set(UpdaterPhase::Idle);
         if version.is_empty() {
@@ -539,5 +630,45 @@ mod tests {
         } else {
             assert!(!picked.name.is_empty());
         }
+    }
+
+    #[test]
+    fn merges_available_metadata_and_protects_active_phases() {
+        let gh = UpdateAvailableInfo {
+            version: "0.4.0".into(),
+            published_date: Some("2026-12-27".into()),
+            asset_name: Some("YugutouMusic-Setup.exe".into()),
+            asset_size: Some(42_000_000),
+            notes_lines: vec!["新增应用内更新".into()],
+            download_url: "https://example.com/setup.exe".into(),
+            can_install_in_app: false,
+        };
+        let prompt_only = UpdateAvailableInfo {
+            version: "0.4.0".into(),
+            published_date: None,
+            asset_name: None,
+            asset_size: None,
+            notes_lines: Vec::new(),
+            download_url: RELEASES_URL.into(),
+            can_install_in_app: true,
+        };
+        let merged = merge_available_info(&gh, prompt_only);
+        assert_eq!(merged.published_date.as_deref(), Some("2026-12-27"));
+        assert_eq!(merged.asset_size, Some(42_000_000));
+        assert_eq!(merged.notes_lines, vec!["新增应用内更新"]);
+        assert!(merged.can_install_in_app);
+
+        assert!(
+            UpdaterPhase::Installing(UpdateReadyInfo {
+                version: "0.4.0".into(),
+            })
+            .is_busy()
+        );
+        assert!(
+            UpdaterPhase::ReadyToInstall(UpdateReadyInfo {
+                version: "0.4.0".into(),
+            })
+            .is_protected_from_background_prompt()
+        );
     }
 }

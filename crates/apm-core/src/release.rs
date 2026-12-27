@@ -146,6 +146,32 @@ fn parse_semver(raw: &str) -> Option<SemverKey> {
     })
 }
 
+/// Compares two SemVer 2.0.0 pre-release strings dot-segment by dot-segment.
+/// Numeric identifiers compare numerically; numeric identifiers always have lower
+/// precedence than non-numeric identifiers; shorter sets have lower precedence.
+fn compare_prerelease(a: &str, b: &str) -> std::cmp::Ordering {
+    let mut a_parts = a.split('.');
+    let mut b_parts = b.split('.');
+    loop {
+        match (a_parts.next(), b_parts.next()) {
+            (None, None) => return std::cmp::Ordering::Equal,
+            (None, Some(_)) => return std::cmp::Ordering::Less,
+            (Some(_), None) => return std::cmp::Ordering::Greater,
+            (Some(ap), Some(bp)) => {
+                let ord = match (ap.parse::<u64>(), bp.parse::<u64>()) {
+                    (Ok(an), Ok(bn)) => an.cmp(&bn),
+                    (Ok(_), Err(_)) => std::cmp::Ordering::Less,
+                    (Err(_), Ok(_)) => std::cmp::Ordering::Greater,
+                    (Err(_), Err(_)) => ap.cmp(bp),
+                };
+                if ord != std::cmp::Ordering::Equal {
+                    return ord;
+                }
+            }
+        }
+    }
+}
+
 /// Returns `true` when `candidate` is strictly newer than `current` under SemVer rules.
 pub fn is_newer_version(current: &str, candidate: &str) -> bool {
     let (Some(cur), Some(cand)) = (parse_semver(current), parse_semver(candidate)) else {
@@ -160,7 +186,7 @@ pub fn is_newer_version(current: &str, candidate: &str) -> bool {
             (Some(_), None) => true,
             (None, Some(_)) => false,
             (None, None) => false,
-            (Some(a), Some(b)) => b > a,
+            (Some(a), Some(b)) => compare_prerelease(b, a) == std::cmp::Ordering::Greater,
         },
     }
 }
@@ -178,6 +204,9 @@ mod tests {
         assert!(is_newer_version("v0.3.0", "0.3.1"));
         assert!(is_newer_version("0.3.0-rc.1", "0.3.0"));
         assert!(is_newer_version("0.3.0-alpha.1", "0.3.0-beta.1"));
+        assert!(is_newer_version("0.4.0-rc.2", "0.4.0-rc.10"));
+        assert!(is_newer_version("0.4.0-rc.1", "0.4.0-rc.1.1"));
+        assert!(!is_newer_version("0.4.0-rc.10", "0.4.0-rc.2"));
         assert!(!is_newer_version("0.3.0", "v0.3.0"));
         assert!(!is_newer_version("0.4.0", "0.3.9"));
         assert!(!is_newer_version("0.3.0", "0.3.0-rc.1"));

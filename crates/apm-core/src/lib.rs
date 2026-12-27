@@ -28,5 +28,7 @@ pub use models::{
 };
 pub use qr::{QrMatrix, encode_qr};
 pub use queue::PlayQueue;
-pub use release::{ReleaseAsset, ReleaseInfo, fetch_latest_github_release, is_newer_version};
+pub use release::{
+    ReleaseAsset, ReleaseInfo, fetch_latest_github_release, is_newer_version, normalize_version,
+};
 pub use title_clean::clean_song_title;

@@ -423,7 +423,7 @@ fn render_desktop_player_bar(store: AppStore) -> impl IntoElement {
                         .justify_end()
                         .gap(px(8.0))
                         .child(when(
-                            move || !s_qual_vis.quality_label.get().is_empty(),
+                            move || s_qual_vis.quality_label.with(|s| !s.is_empty()),
                             move || {
                                 let sq = s_qual_lbl.clone();
                                 cyber_badge(move || sq.quality_label.get(), CyberBadgeTone::Primary)

@@ -12,7 +12,7 @@ use crate::theme_tokens::{
     RADIUS_FULL, RADIUS_SM, SLIDER_BUBBLE_VISIBILITY_CLASS, SLIDER_THUMB_CLASS_CAR,
     SLIDER_THUMB_CLASS_COMPACT, SLIDER_THUMB_CLASS_MOBILE, SLIDER_TRACK_CLASS_CAR,
     SLIDER_TRACK_CLASS_DESKTOP, SLIDER_TRACK_CLASS_MOBILE, SLIDER_TRACK_CLASS_VOLUME,
-    bg_surface_card, bg_surface_card_hover, bg_surface_panel, effective_duration,
+    bg_surface, bg_surface_card, bg_surface_card_hover, bg_surface_panel, effective_duration,
     glow_press_ring, glow_primary, glow_track, neutral_tint_bg, on_primary, on_primary_hsla,
     on_secondary, on_surface, on_surface_variant, outline, outline_bright, primary,
     primary_border_soft, primary_hover, primary_tint_bg, secondary, secondary_border_soft,
@@ -176,6 +176,17 @@ pub(super) fn cyber_primary_btn(
     chamfer_clip: &'static str,
     on_click: impl Fn() + 'static,
 ) -> impl IntoElement {
+    cyber_primary_btn_reactive(label, label, leading, chamfer_clip, || false, on_click)
+}
+
+pub(super) fn cyber_primary_btn_reactive(
+    a11y_label: &'static str,
+    label: impl IntoReactive<SharedString> + 'static,
+    leading: Option<Icon>,
+    chamfer_clip: &'static str,
+    disabled: impl Fn() -> bool + 'static,
+    on_click: impl Fn() + 'static,
+) -> impl IntoElement {
     view()
         .flex_shrink_0()
         .shadow(glow_primary())
@@ -185,7 +196,8 @@ pub(super) fn cyber_primary_btn(
         .hover(|s| s.shadow(glow_press_ring()))
         .child(
             button()
-                .accessibility_label(label)
+                .accessibility_label(a11y_label)
+                .disabled(disabled)
                 .flex_row()
                 .items_center()
                 .justify_center()
@@ -205,7 +217,80 @@ pub(super) fn cyber_primary_btn(
                     Some(ico) => icon(ico, 16.0, on_primary_hsla()).into_element(),
                     None => view().into_element(),
                 })
-                .child(text(label).text_size(px(13.0)).font_weight(FontWeight::BOLD).text_color(on_primary())),
+                .child(
+                    text(label)
+                        .text_size(px(13.0))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(on_primary()),
+                ),
+        )
+}
+
+pub(super) fn cyber_icon_outline_btn(
+    label: &'static str,
+    ico: Icon,
+    icon_color: Hsla,
+    on_click: impl Fn() + 'static,
+) -> impl IntoElement {
+    button()
+        .accessibility_label(label)
+        .flex_row()
+        .items_center()
+        .justify_center()
+        .gap(px(6.0))
+        .px(px(14.0))
+        .py(px(8.0))
+        .flex_shrink_0()
+        .rounded(px(RADIUS_DEFAULT))
+        .bg(bg_surface_card())
+        .border_1()
+        .border_color(outline_bright())
+        .cursor_pointer()
+        .transition_all()
+        .duration(move || effective_duration(MOTION_STATE_MS))
+        .ease_out()
+        .hover(|s| {
+            s.bg(bg_surface_card_hover())
+                .border_color(primary())
+                .shadow(glow_primary())
+        })
+        .active(|s| s.scale(0.96))
+        .on_press(on_click)
+        .child(icon(ico, 15.0, icon_color))
+        .child(
+            text(label)
+                .text_size(px(13.0))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(on_surface()),
+        )
+}
+
+pub(super) fn cyber_muted_btn(
+    label: &'static str,
+    a11y_label: &'static str,
+    on_click: impl Fn() + 'static,
+) -> impl IntoElement {
+    button()
+        .accessibility_label(a11y_label)
+        .px(px(14.0))
+        .py(px(8.0))
+        .flex_shrink_0()
+        .rounded(px(RADIUS_DEFAULT))
+        .bg(bg_surface())
+        .border_1()
+        .border_color(outline())
+        .cursor_pointer()
+        .transition_all()
+        .duration(move || effective_duration(MOTION_STATE_MS))
+        .ease_out()
+        .hover(|s| s.bg(bg_surface_card_hover()).border_color(outline_bright()))
+        .active(|s| s.scale(0.96))
+        .on_press(on_click)
+        .child(
+            text(label)
+                .text_size(px(12.5))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(on_surface_variant()),
         )
 }
 

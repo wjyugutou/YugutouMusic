@@ -130,7 +130,7 @@ pub(super) fn render_top_bar(
                     move || {
                         r_qual() == ResolvedLayout::Desktop
                             && !s_qual_vis.ui.show_account_panel.get()
-                            && !s_qual_vis.quality_label.get().is_empty()
+                            && s_qual_vis.quality_label.with(|s| !s.is_empty())
                     },
                     move || {
                         let s_q = s_qual_lbl.clone();

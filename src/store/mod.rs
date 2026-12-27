@@ -128,6 +128,7 @@ pub struct AppStore {
     folder_sync_task: Rc<RefCell<Option<Spawned<()>>>>,
     updater_task: Rc<RefCell<Option<Spawned<()>>>>,
     updater_prompt: Rc<RefCell<Option<UpdatePrompt>>>,
+    skipped_update_version: Rc<RefCell<Option<String>>>,
     play_generation: Rc<Cell<u64>>,
     folder_load_generation: Rc<Cell<u64>>,
     auth_generation: Rc<Cell<u64>>,
@@ -194,6 +195,7 @@ impl AppStore {
             folder_sync_task: Rc::new(RefCell::new(None)),
             updater_task: Rc::new(RefCell::new(None)),
             updater_prompt: Rc::new(RefCell::new(None)),
+            skipped_update_version: Rc::new(RefCell::new(persisted.skipped_update_version.clone())),
             play_generation: Rc::new(Cell::new(0)),
             folder_load_generation: Rc::new(Cell::new(0)),
             auth_generation: Rc::new(Cell::new(0)),
@@ -232,11 +234,13 @@ impl AppStore {
             });
         }
 
-        // Quietly check for packaged app updates on startup via `nsh/updater`.
+        // Quietly check for packaged app updates on startup via `nsh/updater`,
+        // keeping the handle in `updater_task` so a manual check cancels it.
         let lang = locale().as_str().to_owned();
-        spawn(prompt_for_update(
+        let startup_task = store.spawn_store(prompt_for_update(
             UpdatePromptOptions::default().quiet(true).locale(lang),
         ));
+        *store.updater_task.borrow_mut() = Some(startup_task);
 
         store
     }
@@ -260,6 +264,7 @@ impl AppStore {
             clean_titles: self.clean_titles.get_untracked(),
             last_folder_id: self.selected_folder_id.get_untracked(),
             last_track_id: self.current_track_id.get_untracked(),
+            skipped_update_version: self.skipped_update_version.borrow().clone(),
         };
 
         if let Ok(json) = state.to_json() {
