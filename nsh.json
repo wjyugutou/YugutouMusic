@@ -3,7 +3,7 @@
   "id": "com.apm.music",
   "version": "1.0.0",
   "build": 4,
-  "icon": "assets/icon.svg",
+  "icon": "assets/icon.png",
   "rust": ".",
   "root": "App",
   "updater": {

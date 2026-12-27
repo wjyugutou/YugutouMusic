@@ -61,7 +61,7 @@ YugutouMusic/
 │       ├── tracks.rs         # 曲目列表与搜索
 │       ├── account.rs        # 登录、离线缓存与更新面板
 │       └── components.rs     # 通用 UI 组件
-├── assets/icon.svg           # 应用图标
+├── assets/icon.png           # 应用图标
 ├── scripts/release.ps1       # PowerShell 7 一键发版脚本
 ├── .github/workflows/
 │   ├── check.yml             # CI 测试（cargo test + nsh test）
