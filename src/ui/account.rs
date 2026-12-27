@@ -1,17 +1,19 @@
 //! Account login (QR / Bilibili App deep-link), device layout switcher, offline cache, and updater panel.
 
+use nsh_base::button;
 use nsh_core::prelude::*;
 
 use crate::icons::{Icon, icon};
 use crate::layout::{DeviceLayout, ResolvedLayout};
 use crate::store::AppStore;
 use crate::theme_tokens::{
-    bg_surface, bg_surface_container, bg_surface_high, bg_surface_high_hover, bg_surface_low,
-    error_hsla, on_primary, on_surface, on_surface_variant, outline_variant, primary,
-    primary_hover, tertiary_hsla,
+    CHAMFER_SM, FONT_MONO_STACK, MOTION_STATE_MS, RADIUS_DEFAULT, bg_surface, bg_surface_card,
+    bg_surface_card_hover, bg_surface_panel, effective_duration, error_hsla, glow_press_ring,
+    glow_primary, on_primary, on_surface, on_surface_variant, outline, outline_bright, primary,
+    primary_hover, primary_hsla,
 };
 
-use super::components::{primary_pill_btn, secondary_pill_btn};
+use super::components::{cyber_primary_btn, cyber_secondary_btn};
 
 pub(super) fn render_account_panel(
     store: AppStore,
@@ -43,7 +45,7 @@ pub(super) fn render_account_panel(
     let s_m_auto = store.clone();
     let s_m_desk = store.clone();
     let s_m_mob = store.clone();
-    let s_m_car = store.clone();
+    let s_m_car = store;
 
     scroll().flex_1().bg(bg_surface()).child(
         view()
@@ -59,7 +61,9 @@ pub(super) fn render_account_panel(
                             }
                             _ => "未登录（公开收藏夹无需登录，直接输入 ID 即可播放）".into(),
                         })
-                        .text_size(px(14.0))
+                        .font_family(FONT_MONO_STACK)
+                        .tabular_nums()
+                        .text_size(px(13.5))
                         .text_color(on_surface_variant()),
                     )
                     .child(
@@ -72,26 +76,32 @@ pub(super) fn render_account_panel(
                                     let s_app = s_app_start.clone();
                                     move || {
                                         let s = s_app.clone();
-                                        primary_pill_btn("拉起 B站 App 登录", None, move || {
-                                            s.start_app_login()
-                                        })
+                                        cyber_primary_btn(
+                                            "拉起 B站 App 登录",
+                                            None,
+                                            CHAMFER_SM,
+                                            move || s.start_app_login(),
+                                        )
                                     }
                                 })
                                 .otherwise({
                                     let s_qr = s_qr_start.clone();
                                     move || {
                                         let s = s_qr.clone();
-                                        primary_pill_btn("发起 B站二维码登录", None, move || {
-                                            s.start_qr_login()
-                                        })
+                                        cyber_primary_btn(
+                                            "发起 B站二维码登录",
+                                            None,
+                                            CHAMFER_SM,
+                                            move || s.start_qr_login(),
+                                        )
                                     }
                                 }),
                             )
-                            .child(secondary_pill_btn(
+                            .child(cyber_secondary_btn(
                                 move || "同步我的收藏夹".into(),
                                 move || s_sync_f.refresh_account_and_folders(),
                             ))
-                            .child(secondary_pill_btn(
+                            .child(cyber_secondary_btn(
                                 move || "退出登录".into(),
                                 move || s_logout.logout(),
                             )),
@@ -141,13 +151,14 @@ pub(super) fn render_account_panel(
                             .flex_row()
                             .items_center()
                             .gap_2()
-                            .child(icon(Icon::CloudDone, 18.0, tertiary_hsla()))
+                            .child(icon(Icon::CloudDone, 18.0, primary_hsla()))
                             .child(
                                 text(move || {
                                     format!("本地音频缓存：{}", s_cache_lbl.cache_summary())
                                 })
-                                .text_size(px(14.0))
+                                .font_family(FONT_MONO_STACK)
                                 .tabular_nums()
+                                .text_size(px(13.5))
                                 .text_color(on_surface()),
                             ),
                     )
@@ -156,11 +167,11 @@ pub(super) fn render_account_panel(
                             .flex_row()
                             .flex_wrap()
                             .gap_2()
-                            .child(secondary_pill_btn(
+                            .child(cyber_secondary_btn(
                                 move || "清理本地缓存（含歌词）".into(),
                                 move || s_cache_clr.clear_cache(),
                             ))
-                            .child(secondary_pill_btn(
+                            .child(cyber_secondary_btn(
                                 move || "复制多端同步配置".into(),
                                 move || s_export.copy_sync_config(),
                             )),
@@ -173,8 +184,9 @@ pub(super) fn render_account_panel(
                             "当前版本：v{} · 更新源：GitHub (wjyugutou/YugutouMusic)",
                             env!("CARGO_PKG_VERSION")
                         ))
-                        .text_size(px(14.0))
+                        .font_family(FONT_MONO_STACK)
                         .tabular_nums()
+                        .text_size(px(13.5))
                         .text_color(on_surface_variant()),
                     )
                     .child(
@@ -184,29 +196,41 @@ pub(super) fn render_account_panel(
                             .gap_2()
                             .child(
                                 view()
-                                    .px(px(16.0))
-                                    .py(px(9.0))
-                                    .rounded_full()
-                                    .bg(primary())
-                                    .cursor_pointer()
-                                    .transition()
-                                    .hover(|s| s.bg(primary_hover()))
-                                    .active(|s| s.opacity(0.8))
-                                    .on_press(move || s_upd_chk.check_for_updates())
+                                    .flex_shrink_0()
+                                    .shadow(glow_primary())
+                                    .transition_all()
+                                    .duration(move || effective_duration(MOTION_STATE_MS))
+                                    .ease_out()
+                                    .hover(|s| s.shadow(glow_press_ring()))
                                     .child(
-                                        text(move || {
-                                            if s_upd_lbl.checking_update.get() {
-                                                "检查中..."
-                                            } else {
-                                                "检查更新"
-                                            }
-                                        })
-                                        .text_size(px(13.0))
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .text_color(on_primary()),
+                                        button()
+                                            .accessibility_label("检查更新")
+                                            .px(px(16.0))
+                                            .py(px(8.0))
+                                            .clip_path(CHAMFER_SM)
+                                            .bg(primary())
+                                            .cursor_pointer()
+                                            .transition_all()
+                                            .duration(move || effective_duration(MOTION_STATE_MS))
+                                            .ease_out()
+                                            .hover(|s| s.bg(primary_hover()))
+                                            .active(|s| s.scale(0.96))
+                                            .on_press(move || s_upd_chk.check_for_updates())
+                                            .child(
+                                                text(move || {
+                                                    if s_upd_lbl.checking_update.get() {
+                                                        "检查中..."
+                                                    } else {
+                                                        "检查更新"
+                                                    }
+                                                })
+                                                .text_size(px(13.0))
+                                                .font_weight(FontWeight::BOLD)
+                                                .text_color(on_primary()),
+                                            ),
                                     ),
                             )
-                            .child(secondary_pill_btn(
+                            .child(cyber_secondary_btn(
                                 move || "打开发布页".into(),
                                 move || s_upd_web.open_releases_page(),
                             )),
@@ -228,10 +252,10 @@ fn render_mobile_login_card(store: AppStore) -> impl IntoElement {
         .items_center()
         .p_4()
         .gap_3()
-        .rounded(px(12.0))
-        .bg(bg_surface_container())
+        .rounded(px(RADIUS_DEFAULT))
+        .bg(bg_surface_card())
         .border_1()
-        .border_color(outline_variant())
+        .border_color(outline())
         .child(
             text(move || s_st.qr_phase.with(|p| p.message().to_owned()))
                 .text_size(px(13.0))
@@ -249,10 +273,13 @@ fn render_mobile_login_card(store: AppStore) -> impl IntoElement {
                     .flex_wrap()
                     .justify_center()
                     .gap_2()
-                    .child(primary_pill_btn("再次拉起 B站 App", None, move || {
-                        s_reopen.open_qr_in_bilibili_app()
-                    }))
-                    .child(secondary_pill_btn(
+                    .child(cyber_primary_btn(
+                        "再次拉起 B站 App",
+                        None,
+                        CHAMFER_SM,
+                        move || s_reopen.open_qr_in_bilibili_app(),
+                    ))
+                    .child(cyber_secondary_btn(
                         move || "复制登录链接".into(),
                         move || s_cp.copy_qr_login_url(),
                     ))
@@ -289,10 +316,10 @@ fn render_desktop_login_card(store: AppStore) -> impl IntoElement {
         .items_center()
         .p_4()
         .gap_4()
-        .rounded(px(12.0))
-        .bg(bg_surface_container())
+        .rounded(px(RADIUS_DEFAULT))
+        .bg(bg_surface_card())
         .border_1()
-        .border_color(outline_variant())
+        .border_color(outline())
         .child(when(
             move || s_qr_img.qr_phase.with(|p| p.session().is_some()),
             move || render_qr_code(s_qr_reactive.clone(), 200.0),
@@ -314,9 +341,12 @@ fn render_desktop_login_card(store: AppStore) -> impl IntoElement {
                     move || s_c.qr_phase.with(|p| p.session().is_some()),
                     move || {
                         let s_btn = s_c.clone();
-                        primary_pill_btn("复制登录链接到剪贴板", None, move || {
-                            s_btn.copy_qr_login_url()
-                        })
+                        cyber_primary_btn(
+                            "复制登录链接到剪贴板",
+                            None,
+                            CHAMFER_SM,
+                            move || s_btn.copy_qr_login_url(),
+                        )
                     },
                 )),
         )
@@ -327,13 +357,13 @@ fn settings_card(title: &'static str) -> View {
         .flex_col()
         .p(px(18.0))
         .gap_3()
-        .rounded(px(14.0))
+        .rounded(px(RADIUS_DEFAULT))
         .border_1()
-        .border_color(outline_variant())
-        .bg(bg_surface_low())
+        .border_color(outline())
+        .bg(bg_surface_panel())
         .child(
             text(title)
-                .text_size(px(16.0))
+                .text_size(px(15.5))
                 .font_weight(FontWeight::BOLD)
                 .text_color(on_surface()),
         )
@@ -341,42 +371,53 @@ fn settings_card(title: &'static str) -> View {
 
 fn mode_select_btn(store: AppStore, target: DeviceLayout, label: &'static str) -> impl IntoElement {
     let s_bg = store.clone();
+    let s_brd = store.clone();
     let s_hov_bg = store.clone();
     let s_hov_brd = store.clone();
     let s_fg = store.clone();
     let s_clk = store;
-    view()
-        .px(px(16.0))
-        .py(px(9.0))
-        .rounded_full()
+
+    button()
+        .accessibility_label(label)
+        .px(px(14.0))
+        .py(px(8.0))
+        .rounded(px(RADIUS_DEFAULT))
         .border_1()
-        .border_color(outline_variant())
+        .border_color(move || {
+            if s_brd.layout_mode.get() == target {
+                primary()
+            } else {
+                outline()
+            }
+        })
         .bg(move || {
             if s_bg.layout_mode.get() == target {
                 primary()
             } else {
-                bg_surface_high()
+                bg_surface_card()
             }
         })
         .cursor_pointer()
-        .transition()
+        .transition_all()
+        .duration(move || effective_duration(MOTION_STATE_MS))
+        .ease_out()
         .hover(|s| {
             s.bg(move || {
                 if s_hov_bg.layout_mode.get() == target {
                     primary_hover()
                 } else {
-                    bg_surface_high_hover()
+                    bg_surface_card_hover()
                 }
             })
             .border_color(move || {
                 if s_hov_brd.layout_mode.get() == target {
                     primary_hover()
                 } else {
-                    primary().opacity(0.6)
+                    primary()
                 }
             })
         })
-        .active(|s| s.opacity(0.78))
+        .active(|s| s.scale(0.96))
         .on_press(move || s_clk.set_layout_mode(target))
         .child(
             text(label)
@@ -395,7 +436,9 @@ fn mode_select_btn(store: AppStore, target: DeviceLayout, label: &'static str) -
 fn render_qr_code(store: AppStore, size_pt: f32) -> impl IntoElement {
     view()
         .p_2()
-        .rounded(px(10.0))
+        .rounded(px(RADIUS_DEFAULT))
+        .border_1()
+        .border_color(outline_bright())
         .bg(white())
         .items_center()
         .justify_center()

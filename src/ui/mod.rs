@@ -12,6 +12,7 @@ mod car;
 mod components;
 mod desktop;
 mod folders;
+mod lyrics_panel;
 mod mobile;
 mod top_bar;
 mod tracks;

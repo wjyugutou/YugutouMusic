@@ -1,254 +1,228 @@
-//! BYD Seal 06EV 12.8" DiLink 100 car driving shell:
-//! low-glare dark surfaces, ≥60px anti-mistouch controls, zero text inputs.
+//! BYD Seal 06EV 12.8" DiLink 100 car driving HUD:
+//! 38% / 62% split, persistent 1–2 line lyrics, ≥46px/62px anti-mistouch controls,
+//! explicit 32px bottom safe area, zero loop animations, zero text inputs.
 
+use nsh_base::{button, toolbar};
 use nsh_core::prelude::*;
 
-use crate::format::format_duration;
+use crate::format::{format_duration, play_mode_label};
 use crate::icons::{Icon, icon, icon_reactive};
-use crate::layout::ResolvedLayout;
+use crate::layout::{CAR_BOTTOM_SAFE_AREA, ResolvedLayout};
 use crate::store::AppStore;
 use crate::theme_tokens::{
-    MOTION_STAGE_MS, MOTION_STATE_MS, bg_surface, bg_surface_high, bg_surface_high_hover,
-    bg_surface_low, effective_duration, on_primary, on_primary_hsla, on_surface, on_surface_hsla,
-    on_surface_variant, outline_variant, primary, primary_hover, primary_hsla,
+    CHAMFER_LG, CHAMFER_SM, FONT_MONO_STACK, HudBadgeCorner, MOTION_STATE_MS, RADIUS_DEFAULT,
+    RADIUS_SM, bg_surface, bg_surface_card, bg_surface_card_hover, bg_surface_panel,
+    effective_duration, glow_press_ring, glow_primary, hud_cover_frame, on_primary,
+    on_primary_hsla, on_surface, on_surface_hsla, on_surface_hud, on_surface_hud_hsla,
+    outline_bright, primary, primary_hover, primary_hsla,
 };
 
-use super::components::{LyricsVariant, MediaStageSpec, media_stage, progress_slider};
+use super::components::{
+    CyberBadgeTone, ProgressSliderVariant, cyber_badge, cyber_progress_slider,
+};
+use super::lyrics_panel::{LyricsVariant, lyrics_view};
 use super::folders::render_horizontal_folder_pills;
+use super::play_mode_icon;
 use super::tracks::render_track_list;
 
 pub(super) fn render_car_layout(store: AppStore) -> impl IntoElement {
-    let s_lyr_toggle = store.clone();
-    let s_lyr_lbl = store.clone();
-    let s_pos = store.clone();
-    let s_dur = store.clone();
-    let s_prev = store.clone();
-    let s_play = store.clone();
-    let s_play_ico = store.clone();
-    let s_play_lbl = store.clone();
-    let s_next = store.clone();
+    view()
+        .flex_1().flex_row().overflow_hidden().bg(bg_surface())
+        .px(px(24.0)).pt(px(18.0)).pb_safe_area_plus(px(CAR_BOTTOM_SAFE_AREA)).gap(px(20.0))
+        .child(render_car_hud_panel(store.clone()))
+        .child(render_car_playlist_panel(store))
+}
+
+fn render_car_hud_panel(store: AppStore) -> impl IntoElement {
+    view()
+        .flex_grow(38.0).basis(px(0.0)).flex_col().justify_between().overflow_hidden()
+        .px(px(22.0)).pt(px(18.0)).pb(px(CAR_BOTTOM_SAFE_AREA)).gap(px(10.0))
+        .rounded(px(RADIUS_DEFAULT)).bg(bg_surface_panel()).border_1().border_color(outline_bright())
+        .child(
+            view().flex_row().items_center().justify_between()
+                .child(text("正在驾驶播放").text_size(px(15.0)).font_weight(FontWeight::BOLD).text_color(primary()))
+                .child(cyber_badge(|| "HUD // DRIVE".into(), CyberBadgeTone::Secondary)),
+        )
+        .child(render_hud_track_stage(store.clone()))
+        .child(lyrics_view(store.clone(), LyricsVariant::CarCompact))
+        .child(render_hud_aux_toolbar(store.clone()))
+        .child(render_hud_progress_block(store.clone()))
+        .child(render_hud_transport_toolbar(store))
+}
+
+fn render_hud_track_stage(store: AppStore) -> impl IntoElement {
+    let (s_cover, s_qual, s_title, s_artist) = (store.clone(), store.clone(), store.clone(), store);
 
     view()
-        .flex_1()
-        .flex_row()
-        .p(px(20.0))
-        .gap(px(20.0))
-        .bg(bg_surface())
+        .w_full().flex_col().items_center().gap(px(10.0))
+        .child(hud_cover_frame(
+            move || s_cover.current_track().map(|t| t.cover.clone()).unwrap_or_default(),
+            156.0,
+            RADIUS_SM,
+            outline_bright(),
+            Some((HudBadgeCorner::TopRight, Box::new(move || s_qual.quality_label.get()))),
+            false,
+        ))
         .child(
-            // Left Column (5/12 feel via flex_grow 5): Large Cover / Lyrics Stage + ≥64px Controls
+            view().w_full().flex_col().items_center().gap(px(4.0)).overflow_hidden()
+                .child(
+                    text(move || {
+                        let clean = s_title.clean_titles.get();
+                        s_title.current_track().map(|t| t.display_title(clean).to_owned()).unwrap_or_else(|| "尚未开始播放".into())
+                    })
+                    .max_w_full().text_size(px(26.0)).font_weight(FontWeight::BOLD).text_color(on_surface()).truncate(),
+                )
+                .child(
+                    text(move || s_artist.current_track().map(|t| t.artist.clone()).unwrap_or_else(|| "点击右侧歌单开始播放".into()))
+                        .max_w_full().text_size(px(16.0)).text_color(on_surface_hud()).truncate(),
+                ),
+        )
+}
+
+fn render_hud_aux_toolbar(store: AppStore) -> impl IntoElement {
+    let (s_rw, s_mode, s_mode_ico, s_mode_lbl, s_ff) =
+        (store.clone(), store.clone(), store.clone(), store.clone(), store);
+
+    toolbar()
+        .accessibility_label("驾驶辅助控制")
+        .w_full().items_center().justify_center().gap(px(10.0))
+        .child(car_seek_button("快退 15 秒", Icon::FastRewind, "-15s", move || s_rw.seek_relative(-15)))
+        .child(car_aux_button("切换播放模式", 0.0, 16.0, move || s_mode.cycle_play_mode(), move || {
             view()
-                .flex_grow(5.0)
-                .basis(px(0.0))
-                .flex_col()
-                .justify_between()
-                .p(px(24.0))
-                .gap(px(18.0))
-                .rounded(px(18.0))
-                .border_1()
-                .border_color(outline_variant())
-                .bg(bg_surface_low())
+                .flex_row().items_center().gap(px(8.0))
+                .child(icon_reactive(move || play_mode_icon(s_mode_ico.play_mode.get()), 20.0, primary_hsla))
                 .child(
-                    view()
-                        .flex_row()
-                        .items_center()
-                        .justify_between()
-                        .child(
-                            text("正在驾驶播放")
-                                .text_size(px(15.0))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(primary()),
-                        )
-                        .child(
-                            view()
-                                .flex_row()
-                                .items_center()
-                                .gap_2()
-                                .px(px(18.0))
-                                .py(px(10.0))
-                                .rounded_full()
-                                .bg(bg_surface_high())
-                                .border_1()
-                                .border_color(outline_variant())
-                                .cursor_pointer()
-                                .transition_all()
-                                .duration(move || effective_duration(MOTION_STATE_MS))
-                                .ease_out()
-                                .hover(|s| {
-                                    s.bg(bg_surface_high_hover())
-                                        .border_color(primary().opacity(0.6))
-                                })
-                                .active(|s| s.scale(0.95).opacity(0.82))
-                                .on_press(move || {
-                                    s_lyr_toggle.ui.toggle_driving_lyrics();
-                                })
-                                .child(icon(Icon::Lyrics, 20.0, primary_hsla()))
-                                .child(
-                                    text(move || {
-                                        if s_lyr_lbl.ui.show_driving_lyrics.get() {
-                                            "看封面"
-                                        } else {
-                                            "看歌词"
-                                        }
-                                    })
-                                    .text_size(px(15.0))
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .text_color(on_surface()),
-                                ),
-                        ),
+                    text(move || play_mode_label(s_mode_lbl.play_mode.get()))
+                        .font_family(FONT_MONO_STACK).tabular_nums()
+                        .text_size(px(14.0)).font_weight(FontWeight::SEMIBOLD).text_color(on_surface()),
                 )
-                .child(media_stage(
-                    store.clone(),
-                    store.ui.show_driving_lyrics,
-                    MediaStageSpec {
-                        cover_size: 210.0,
-                        cover_radius: 18.0,
-                        stage_gap: 16.0,
-                        title_gap: 4.0,
-                        title_size: 24.0,
-                        subtitle_size: 16.0,
-                        stage_duration_ms: MOTION_STAGE_MS,
-                        hidden_translate_y: 10.0,
-                        show_quality: true,
-                        empty_title: "尚未开始播放",
-                        empty_subtitle: "点击右侧歌单开始播放",
-                        lyrics_variant: LyricsVariant::Driving,
-                    },
-                ))
+        }))
+        .child(car_seek_button("快进 15 秒", Icon::FastForward, "+15s", move || s_ff.seek_relative(15)))
+}
+
+fn car_seek_button(
+    a11y_label: &'static str,
+    ico: Icon,
+    label: &'static str,
+    on_click: impl Fn() + 'static,
+) -> impl IntoElement {
+    car_aux_button(a11y_label, 56.0, 12.0, on_click, move || {
+        view()
+            .flex_row().items_center().gap(px(4.0))
+            .child(icon(ico, 20.0, on_surface_hud_hsla()))
+            .child(
+                text(label).font_family(FONT_MONO_STACK).tabular_nums()
+                    .text_size(px(13.5)).font_weight(FontWeight::BOLD).text_color(on_surface_hud()),
+            )
+    })
+}
+
+fn car_aux_button<C: IntoElement>(
+    a11y_label: &'static str,
+    min_w_pt: f32,
+    px_pt: f32,
+    on_click: impl Fn() + 'static,
+    content: impl FnOnce() -> C,
+) -> impl IntoElement {
+    button()
+        .accessibility_label(a11y_label)
+        .when(min_w_pt > 0.0, |b| b.min_w(px(min_w_pt)))
+        .h(px(46.0)).px(px(px_pt)).flex_row().items_center().justify_center()
+        .rounded(px(RADIUS_DEFAULT)).bg(bg_surface_card()).border_1().border_color(outline_bright())
+        .cursor_pointer().transition_all().duration(move || effective_duration(MOTION_STATE_MS)).ease_out()
+        .hover(|s| s.bg(bg_surface_card_hover()).border_color(primary()))
+        .active(|s| s.scale(0.95).border_color(primary()).shadow(glow_press_ring()))
+        .on_press(on_click)
+        .child(content())
+}
+
+fn render_hud_progress_block(store: AppStore) -> impl IntoElement {
+    let (s_pos, s_dur) = (store.clone(), store.clone());
+
+    view()
+        .w_full().flex_col().gap(px(4.0))
+        .child(cyber_progress_slider(store, ProgressSliderVariant::CarHud))
+        .child(
+            view().flex_row().items_center().justify_between()
                 .child(
-                    // Thick draggable car scrubber
-                    view()
-                        .flex_col()
-                        .gap(px(6.0))
-                        .child(progress_slider(store.clone(), true))
-                        .child(
-                            view()
-                                .flex_row()
-                                .items_center()
-                                .justify_between()
-                                .child(
-                                    text(move || format_duration(s_pos.effective_position_secs()))
-                                        .text_size(px(16.0))
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .tabular_nums()
-                                        .text_color(primary()),
-                                )
-                                .child(
-                                    text(move || format_duration(s_dur.duration_secs.get()))
-                                        .text_size(px(16.0))
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .tabular_nums()
-                                        .text_color(on_surface_variant()),
-                                ),
-                        ),
+                    text(move || format_duration(s_pos.effective_position_secs()))
+                        .font_family(FONT_MONO_STACK).tabular_nums()
+                        .text_size(px(15.0)).font_weight(FontWeight::SEMIBOLD).text_color(primary()),
                 )
                 .child(
-                    // Oversized ≥72px anti-mistouch transport buttons
-                    view()
-                        .flex_row()
-                        .items_center()
-                        .gap(px(12.0))
+                    text(move || format_duration(s_dur.duration_secs.get()))
+                        .font_family(FONT_MONO_STACK).tabular_nums()
+                        .text_size(px(15.0)).font_weight(FontWeight::SEMIBOLD).text_color(on_surface_hud()),
+                ),
+        )
+}
+
+fn render_hud_transport_toolbar(store: AppStore) -> impl IntoElement {
+    let (s_prev, s_play, s_play_ico, s_play_lbl, s_next) =
+        (store.clone(), store.clone(), store.clone(), store.clone(), store);
+
+    toolbar()
+        .accessibility_label("驾驶播控")
+        .w_full().items_center().gap(px(12.0)).pb(px(8.0))
+        .child(car_skip_button("上一首", Icon::SkipPrevious, move || s_prev.prev_track()))
+        .child(
+            view()
+                .flex_1().shadow(glow_primary())
+                .transition_all().duration(move || effective_duration(MOTION_STATE_MS)).ease_out()
+                .hover(|s| s.shadow(glow_press_ring()))
+                .child(
+                    button()
+                        .accessibility_label("播放或暂停")
+                        .w_full().h(px(62.0)).flex_row().items_center().justify_center().gap(px(10.0))
+                        .clip_path(CHAMFER_LG).bg(primary()).cursor_pointer()
+                        .transition_all().duration(move || effective_duration(MOTION_STATE_MS)).ease_out()
+                        .hover(|s| s.bg(primary_hover()))
+                        .active(|s| s.scale(0.95))
+                        .on_press(move || s_play.toggle_play_pause())
+                        .child(icon_reactive(
+                            move || if s_play_ico.is_playing.get() { Icon::Pause } else { Icon::PlayArrow },
+                            34.0,
+                            on_primary_hsla,
+                        ))
                         .child(
-                            view()
-                                .w(px(80.0))
-                                .h(px(74.0))
-                                .rounded(px(16.0))
-                                .bg(bg_surface_high())
-                                .border_1()
-                                .border_color(outline_variant())
-                                .items_center()
-                                .justify_center()
-                                .cursor_pointer()
-                                .transition_all()
-                                .duration(move || effective_duration(MOTION_STATE_MS))
-                                .ease_out()
-                                .hover(|s| {
-                                    s.bg(bg_surface_high_hover())
-                                        .border_color(primary().opacity(0.6))
-                                })
-                                .active(|s| s.scale(0.95).opacity(0.82))
-                                .on_press(move || s_prev.prev_track())
-                                .child(icon(Icon::SkipPrevious, 34.0, on_surface_hsla())),
-                        )
-                        .child(
-                            view()
-                                .flex_1()
-                                .h(px(74.0))
-                                .flex_row()
-                                .gap(px(10.0))
-                                .rounded(px(16.0))
-                                .bg(primary())
-                                .items_center()
-                                .justify_center()
-                                .cursor_pointer()
-                                .transition_all()
-                                .duration(move || effective_duration(MOTION_STATE_MS))
-                                .ease_out()
-                                .hover(|s| s.bg(primary_hover()))
-                                .active(|s| s.scale(0.95).opacity(0.82))
-                                .on_press(move || s_play.toggle_play_pause())
-                                .child(icon_reactive(
-                                    move || {
-                                        if s_play_ico.is_playing.get() {
-                                            Icon::Pause
-                                        } else {
-                                            Icon::PlayArrow
-                                        }
-                                    },
-                                    36.0,
-                                    on_primary_hsla,
-                                ))
-                                .child(
-                                    text(move || {
-                                        if s_play_lbl.is_buffering.get() {
-                                            "缓冲中"
-                                        } else if s_play_lbl.is_playing.get() {
-                                            "暂停"
-                                        } else {
-                                            "播放"
-                                        }
-                                    })
-                                    .text_size(px(21.0))
-                                    .font_weight(FontWeight::BOLD)
-                                    .text_color(on_primary()),
-                                ),
-                        )
-                        .child(
-                            view()
-                                .w(px(80.0))
-                                .h(px(74.0))
-                                .rounded(px(16.0))
-                                .bg(bg_surface_high())
-                                .border_1()
-                                .border_color(outline_variant())
-                                .items_center()
-                                .justify_center()
-                                .cursor_pointer()
-                                .transition_all()
-                                .duration(move || effective_duration(MOTION_STATE_MS))
-                                .ease_out()
-                                .hover(|s| {
-                                    s.bg(bg_surface_high_hover())
-                                        .border_color(primary().opacity(0.6))
-                                })
-                                .active(|s| s.scale(0.95).opacity(0.82))
-                                .on_press(move || s_next.next_track(false))
-                                .child(icon(Icon::SkipNext, 34.0, on_surface_hsla())),
+                            text(move || {
+                                if s_play_lbl.is_buffering.get() {
+                                    "缓冲中"
+                                } else if s_play_lbl.is_playing.get() {
+                                    "暂停"
+                                } else {
+                                    "播放"
+                                }
+                            })
+                            .text_size(px(20.0)).font_weight(FontWeight::BOLD).text_color(on_primary()),
                         ),
                 ),
         )
-        .child(
-            // Right Column (7/12 feel via flex_grow 7): Quick Folder Pills + Enlarged Track Rows
-            view()
-                .flex_grow(7.0)
-                .basis(px(0.0))
-                .flex_col()
-                .gap(px(16.0))
-                .overflow_hidden()
-                .child(render_horizontal_folder_pills(store.clone(), true))
-                .child(
-                    scroll()
-                        .flex_1()
-                        .child(render_track_list(store, ResolvedLayout::Car)),
-                ),
-        )
+        .child(car_skip_button("下一首", Icon::SkipNext, move || s_next.next_track(false)))
+}
+
+fn car_skip_button(
+    a11y_label: &'static str,
+    ico: Icon,
+    on_click: impl Fn() + 'static,
+) -> impl IntoElement {
+    button()
+        .accessibility_label(a11y_label)
+        .w(px(76.0)).h(px(62.0)).clip_path(CHAMFER_SM)
+        .bg(bg_surface_card()).border_1().border_color(outline_bright())
+        .items_center().justify_center().cursor_pointer()
+        .transition_all().duration(move || effective_duration(MOTION_STATE_MS)).ease_out()
+        .hover(|s| s.bg(bg_surface_card_hover()).border_color(primary()))
+        .active(|s| s.scale(0.95).border_color(primary()).shadow(glow_press_ring()))
+        .on_press(on_click)
+        .child(icon(ico, 32.0, on_surface_hsla()))
+}
+
+fn render_car_playlist_panel(store: AppStore) -> impl IntoElement {
+    view()
+        .flex_grow(62.0).basis(px(0.0)).flex_col().overflow_hidden()
+        .p(px(20.0)).gap(px(14.0))
+        .rounded(px(RADIUS_DEFAULT)).bg(bg_surface_panel()).border_1().border_color(outline_bright())
+        .child(render_horizontal_folder_pills(store.clone(), true))
+        .child(scroll().flex_1().child(render_track_list(store, ResolvedLayout::Car)))
 }

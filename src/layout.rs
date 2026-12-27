@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+use crate::theme_tokens::{RADIUS_DEFAULT, RADIUS_SM};
+
 /// Default window width shared across `cargo run` and `nsh run`.
 pub const DEFAULT_WINDOW_WIDTH: u32 = 1280;
 /// Default window height shared across `cargo run` and `nsh run`.
@@ -7,10 +9,30 @@ pub const DEFAULT_WINDOW_HEIGHT: u32 = 800;
 /// Minimum landscape viewport width on non-desktop devices to activate car cockpit layout.
 pub const CAR_LANDSCAPE_MIN_WIDTH: f32 = 840.0;
 
+// ============================================================================
+// Cyber-HUD Cross-Platform Shell Dimensions
+// ============================================================================
+
+/// Desktop left favorites sidebar width.
+#[allow(dead_code)]
+pub const DESKTOP_SIDEBAR_WIDTH: f32 = 240.0;
+/// Desktop right pure lyrics column width.
+#[allow(dead_code)]
+pub const DESKTOP_LYRICS_WIDTH: f32 = 360.0;
+/// Desktop docked bottom player bar height.
+#[allow(dead_code)]
+pub const DESKTOP_PLAYER_BAR_HEIGHT: f32 = 84.0;
+/// BYD Seal 06EV DiLink 100 explicit bottom safe area padding.
+#[allow(dead_code)]
+pub const CAR_BOTTOM_SAFE_AREA: f32 = 32.0;
+/// Android mobile floating mini-player bottom safe margin.
+#[allow(dead_code)]
+pub const MOBILE_MINI_BOTTOM_MARGIN: f32 = 16.0;
+
 /// User-selectable adaptive layout preference:
 /// - `Auto`: chooses Desktop / Mobile / Car by viewport & platform
 /// - `Desktop`: Windows/macOS/Linux multi-pane layout
-/// - `Mobile`: Android portrait tabbed layout
+/// - `Mobile`: Android portrait single-column layout + drawers
 /// - `Car`: 2025 BYD Seal 06 EV (12.8" DiLink 100) landscape driving layout with oversized touch controls
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DeviceLayout {
@@ -29,7 +51,7 @@ pub enum ResolvedLayout {
     Car,
 }
 
-/// Centralized per-platform layout & density metrics (Stitch Design System `9245064771937931982`).
+/// Centralized per-platform layout & density metrics (Tactical Cyber-HUD).
 #[derive(Debug, Clone, Copy)]
 pub struct LayoutMetrics {
     // Track list & density metrics
@@ -49,8 +71,12 @@ pub struct LayoutMetrics {
     pub duration_size: f32,
     pub toolbar_title_size: f32,
     pub empty_text_size: f32,
+    #[allow(dead_code)]
+    pub accent_bar_width: f32,
 
     // Top bar metrics
+    #[allow(dead_code)]
+    pub top_bar_height: f32,
     pub top_bar_px: f32,
     pub top_bar_py: f32,
     pub top_bar_gap: f32,
@@ -79,96 +105,102 @@ impl ResolvedLayout {
                 title_size: 14.0,
                 subtitle_size: 12.0,
                 track_list_outer_gap: 6.0,
-                track_list_gap: 5.0,
+                track_list_gap: 4.0,
                 row_px: 12.0,
                 row_py: 6.0,
                 row_gap: 12.0,
-                row_radius: 10.0,
+                row_radius: RADIUS_DEFAULT,
                 cover_gap: 10.0,
-                cover_radius: 6.0,
+                cover_radius: RADIUS_SM,
                 duration_w: 54.0,
                 duration_size: 12.5,
-                toolbar_title_size: 24.0,
+                toolbar_title_size: 22.0,
                 empty_text_size: 14.0,
-                top_bar_px: 20.0,
-                top_bar_py: 11.0,
-                top_bar_gap: 12.0,
-                top_bar_left_gap: 12.0,
-                brand_logo_size: 36.0,
+                accent_bar_width: 3.0,
+                top_bar_height: 48.0,
+                top_bar_px: 18.0,
+                top_bar_py: 8.0,
+                top_bar_gap: 10.0,
+                top_bar_left_gap: 10.0,
+                brand_logo_size: 30.0,
                 brand_title: "鱼骨头播放器",
-                brand_title_size: 16.0,
-                mode_btn_px: 12.0,
-                mode_btn_py: 8.0,
-                mode_btn_radius: 10.0,
-                mode_btn_text_size: 13.0,
-                acct_btn_px: 12.0,
-                acct_btn_py: 8.0,
-                acct_btn_text_size: 13.0,
+                brand_title_size: 15.0,
+                mode_btn_px: 10.0,
+                mode_btn_py: 6.0,
+                mode_btn_radius: RADIUS_DEFAULT,
+                mode_btn_text_size: 12.5,
+                acct_btn_px: 10.0,
+                acct_btn_py: 6.0,
+                acct_btn_text_size: 12.5,
                 settings_padding: 24.0,
             },
             Self::Mobile => LayoutMetrics {
                 row_min_height: 56.0,
                 cover_thumb_size: 44.0,
                 title_size: 15.0,
-                subtitle_size: 13.0,
+                subtitle_size: 12.5,
                 track_list_outer_gap: 6.0,
-                track_list_gap: 5.0,
+                track_list_gap: 4.0,
                 row_px: 12.0,
                 row_py: 6.0,
                 row_gap: 12.0,
-                row_radius: 10.0,
+                row_radius: RADIUS_DEFAULT,
                 cover_gap: 10.0,
-                cover_radius: 6.0,
+                cover_radius: RADIUS_SM,
                 duration_w: 54.0,
                 duration_size: 12.5,
                 toolbar_title_size: 18.0,
                 empty_text_size: 14.0,
+                accent_bar_width: 3.0,
+                top_bar_height: 48.0,
                 top_bar_px: 12.0,
-                top_bar_py: 10.0,
+                top_bar_py: 8.0,
                 top_bar_gap: 8.0,
                 top_bar_left_gap: 8.0,
-                brand_logo_size: 34.0,
+                brand_logo_size: 30.0,
                 brand_title: "鱼骨头播放器",
-                brand_title_size: 15.5,
+                brand_title_size: 15.0,
                 mode_btn_px: 10.0,
-                mode_btn_py: 7.0,
-                mode_btn_radius: 10.0,
+                mode_btn_py: 6.0,
+                mode_btn_radius: RADIUS_DEFAULT,
                 mode_btn_text_size: 12.0,
-                acct_btn_px: 11.0,
-                acct_btn_py: 7.0,
-                acct_btn_text_size: 12.5,
+                acct_btn_px: 10.0,
+                acct_btn_py: 6.0,
+                acct_btn_text_size: 12.0,
                 settings_padding: 14.0,
             },
             Self::Car => LayoutMetrics {
                 row_min_height: 76.0,
                 cover_thumb_size: 54.0,
-                title_size: 19.0,
-                subtitle_size: 15.0,
-                track_list_outer_gap: 12.0,
-                track_list_gap: 12.0,
-                row_px: 18.0,
-                row_py: 12.0,
-                row_gap: 16.0,
-                row_radius: 14.0,
+                title_size: 18.0,
+                subtitle_size: 14.5,
+                track_list_outer_gap: 10.0,
+                track_list_gap: 10.0,
+                row_px: 16.0,
+                row_py: 10.0,
+                row_gap: 14.0,
+                row_radius: RADIUS_DEFAULT,
                 cover_gap: 14.0,
-                cover_radius: 10.0,
+                cover_radius: RADIUS_DEFAULT,
                 duration_w: 64.0,
-                duration_size: 16.0,
+                duration_size: 15.0,
                 toolbar_title_size: 18.0,
                 empty_text_size: 18.0,
+                accent_bar_width: 4.0,
+                top_bar_height: 58.0,
                 top_bar_px: 24.0,
-                top_bar_py: 14.0,
+                top_bar_py: 12.0,
                 top_bar_gap: 12.0,
                 top_bar_left_gap: 12.0,
-                brand_logo_size: 46.0,
+                brand_logo_size: 40.0,
                 brand_title: "海豹06EV 车机",
-                brand_title_size: 20.0,
-                mode_btn_px: 18.0,
-                mode_btn_py: 14.0,
-                mode_btn_radius: 12.0,
+                brand_title_size: 19.0,
+                mode_btn_px: 16.0,
+                mode_btn_py: 12.0,
+                mode_btn_radius: RADIUS_DEFAULT,
                 mode_btn_text_size: 15.0,
-                acct_btn_px: 18.0,
-                acct_btn_py: 14.0,
+                acct_btn_px: 16.0,
+                acct_btn_py: 12.0,
                 acct_btn_text_size: 15.0,
                 settings_padding: 24.0,
             },

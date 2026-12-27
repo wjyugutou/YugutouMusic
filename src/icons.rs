@@ -1,11 +1,12 @@
-//! 使用NSH `canvas`+`Painter:：fill_svg`内联渲染的清晰矢量图标。
+//! 使用 NSH `canvas` + `Painter::fill_svg` 内联渲染的清晰矢量图标。
 //!
-//! 使用材质符号24x24路径，因此所有三个目标（Windows、Android、，
-//! 比亚迪密封06EV汽车头单元和WSL无头测试）呈现相同的图标
-//! 字体文件或网络依赖性为零。
+//! 使用 Material Symbols 24x24 路径，因此所有三个目标（Windows、Android、
+//! 比亚迪海豹 06EV 车机端及 WSL 无头测试）均呈现一致矢量图标，零字体或网络依赖。
 
 use nsh_core::canvas::CanvasGradient;
 use nsh_core::prelude::*;
+
+use crate::theme_tokens::{bg_surface_hsla, primary_hover_hsla, primary_hsla};
 
 /// Brand logo SVG path: Concept B (negative-space fishbone play emblem, 512×512).
 const BRAND_PLAY_PATH: &str = "M 120 112 C 120 92 142 80 160 90 L 414 234 C 432 244 432 268 414 278 L 160 422 C 142 432 120 420 120 400 Z";
@@ -25,6 +26,9 @@ pub enum Icon {
     Pause,
     SkipPrevious,
     SkipNext,
+    FastRewind,
+    FastForward,
+    Replay10,
     Repeat,
     RepeatOne,
     Shuffle,
@@ -38,6 +42,11 @@ pub enum Icon {
     ChevronDown,
     Bolt,
     Album,
+    MenuOpen,
+    OpenInFull,
+    MoreHoriz,
+    MoreVert,
+    Add,
 }
 
 impl Icon {
@@ -71,6 +80,11 @@ impl Icon {
             Self::Pause => "M6 19h4V5H6v14zm8-14v14h4V5h-4z",
             Self::SkipPrevious => "M6 6h2v12H6zm3.5 6l8.5 6V6z",
             Self::SkipNext => "M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z",
+            Self::FastRewind => "M11 18V6l-8.5 6 8.5 6zm.5-6l8.5 6V6l-8.5 6z",
+            Self::FastForward => "M4 18l8.5-6L4 6v12zm9-12v12l8.5-6L13 6z",
+            Self::Replay10 => {
+                "M11.99 5V1l-5 5 5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6h-2c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8zm-1.1 11h-.85v-3.26l-1.01.31v-.69l1.77-.63h.09V16zm4.28-1.76c0 .32-.03.6-.1.82s-.17.42-.29.57-.28.26-.46.33-.38.1-.6.1-.41-.03-.59-.1-.33-.18-.46-.33-.23-.34-.3-.57-.11-.5-.11-.82v-.74c0-.32.03-.6.1-.82s.17-.42.29-.57.28-.26.46-.33.38-.1.59-.1.41.03.59.1.34.18.46.33.23.34.3.57.11.5.11.82v.74zm-.85-.86c0-.19-.01-.35-.04-.48s-.07-.23-.12-.31-.12-.14-.2-.17-.16-.05-.25-.05-.18.02-.25.05-.14.09-.19.17-.09.18-.12.31-.04.29-.04.48v.97c0 .19.01.35.04.48s.07.23.12.31.12.14.2.17.16.05.25.05.18-.02.25-.05.14-.09.19-.17.09-.19.12-.32.04-.29.04-.49v-.95z"
+            }
             Self::Repeat => "M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z",
             Self::RepeatOne => {
                 "M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4zm-4-2V9h-1l-2 1v1h1.5v4H13z"
@@ -106,6 +120,17 @@ impl Icon {
             Self::Album => {
                 "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 14.5c-2.49 0-4.5-2.01-4.5-4.5S9.51 7.5 12 7.5s4.5 2.01 4.5 4.5-2.01 4.5-4.5 4.5zm0-5.5c-.55 0-1 .45-1 1s.45 1 1 1 1-.45 1-1-.45-1-1-1z"
             }
+            Self::MenuOpen => {
+                "M3 18h13v-2H3v2zm0-5h10v-2H3v2zm0-7v2h13V6H3zm18 9.59L17.42 12 21 8.41 19.59 7l-5 5 5 5L21 15.59z"
+            }
+            Self::OpenInFull => "M21 11V3h-8l3.29 3.29-10 10L3 13v8h8l-3.29-3.29 10-10z",
+            Self::MoreHoriz => {
+                "M6 10c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm12 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm-6 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"
+            }
+            Self::MoreVert => {
+                "M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"
+            }
+            Self::Add => "M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z",
         }
     }
 }
@@ -148,18 +173,16 @@ pub fn icon_reactive(
     .pointer_events(PointerEvents::None)
 }
 
-/// Renders the "鱼骨头播放器" brand logo (Concept B: negative-space play emblem).
-///
-/// Mirrors `assets/icon.svg` with native vector drawing so all targets remain crisp
-/// without bundled bitmap assets.
+/// Renders the "鱼骨头播放器" brand logo in Tactical Cyber-HUD Electric Cyan (`#00F0FF`)
+/// over deep carbon black (`#0A0C10`).
 pub fn brand_logo(size_fn: impl Fn() -> f32 + Clone + 'static) -> impl IntoElement {
     let s_draw = size_fn.clone();
     let s_w = size_fn.clone();
     let s_h = size_fn;
 
-    let bg: Hsla = rgb(0x0F1418).into();
-    let grad_start = rgb(0x89CEFF);
-    let grad_end = rgb(0x0EA5E9);
+    let bg = bg_surface_hsla();
+    let grad_start = primary_hover_hsla();
+    let grad_end = primary_hsla();
 
     canvas(move || {
         let scale = s_draw() / 512.0;
@@ -170,12 +193,12 @@ pub fn brand_logo(size_fn: impl Fn() -> f32 + Clone + 'static) -> impl IntoEleme
         Painter::new()
             .save()
             .scale(scale, scale)
-            // Deep slate rounded square background
+            // Deep carbon black industrial rounded square background
             .begin_path()
-            .round_rect(bounds(point(px(0.0), px(0.0)), Size::new(px(512.0), px(512.0))), px(115.0))
+            .round_rect(bounds(point(px(0.0), px(0.0)), Size::new(px(512.0), px(512.0))), px(76.0))
             .fill_color(bg)
             .fill()
-            // Solid Ocean Cyan rounded play emblem
+            // Solid Electric Cyan rounded play emblem
             .fill_style(play_grad)
             .fill_svg(BRAND_PLAY_PATH)
             // Negative-space fishbone soundwave ribs & spine

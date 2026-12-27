@@ -1,13 +1,16 @@
-//! Adaptive top navigation bar across Desktop, Car Driving, and Mobile layouts.
+//! Adaptive Tactical Cyber-HUD top navigation bar across Desktop, Car Driving, and Mobile layouts.
 
+use nsh_base::{button, toolbar};
 use nsh_core::prelude::*;
 
 use crate::icons::{Icon, brand_logo, icon};
 use crate::layout::ResolvedLayout;
 use crate::store::AppStore;
 use crate::theme_tokens::{
-    bg_surface_high, bg_surface_high_hover, bg_surface_low, on_surface, on_surface_variant,
-    outline_variant, primary, primary_hsla, secondary_container, secondary_container_hover,
+    FONT_MONO_STACK, MOTION_STATE_MS, RADIUS_DEFAULT, RADIUS_SM, bg_surface_card,
+    bg_surface_card_hover, bg_surface_panel, bg_surface_selected, bg_surface_selected_hover,
+    effective_duration, glow_track, on_surface, on_surface_variant, outline, primary,
+    primary_border_soft, primary_hsla, secondary, secondary_hsla,
 };
 
 pub(super) fn render_top_bar(
@@ -15,8 +18,12 @@ pub(super) fn render_top_bar(
     resolved: impl Fn() -> ResolvedLayout + Clone + 'static,
 ) -> impl IntoElement {
     let r_sub = resolved.clone();
+    let r_qual = resolved.clone();
     let m = move || resolved().metrics();
+
     let s_status = store.clone();
+    let s_qual_vis = store.clone();
+    let s_qual_lbl = store.clone();
     let s_mode = store.clone();
     let s_mode_lbl = store.clone();
     let s_acct = store.clone();
@@ -26,6 +33,10 @@ pub(super) fn render_top_bar(
         .flex_row()
         .items_center()
         .justify_between()
+        .min_h({
+            let m = m.clone();
+            move || px(m().top_bar_height)
+        })
         .px({
             let m = m.clone();
             move || px(m().top_bar_px)
@@ -39,8 +50,8 @@ pub(super) fn render_top_bar(
             move || px(m().top_bar_gap)
         })
         .border_b_1()
-        .border_color(outline_variant())
-        .bg(bg_surface_low())
+        .border_color(outline())
+        .bg(bg_surface_panel())
         .child(
             view()
                 .flex_1()
@@ -60,7 +71,7 @@ pub(super) fn render_top_bar(
                         .flex_1()
                         .flex_col()
                         .justify_center()
-                        .gap(px(2.0))
+                        .gap(px(1.0))
                         .overflow_hidden()
                         .child(
                             text({
@@ -79,7 +90,7 @@ pub(super) fn render_top_bar(
                             move || r_sub() == ResolvedLayout::Desktop,
                             move || {
                                 text(move || s_status.status_message.get())
-                                    .text_size(px(12.0))
+                                    .text_size(px(11.5))
                                     .text_color(on_surface_variant())
                                     .truncate()
                             },
@@ -87,14 +98,50 @@ pub(super) fn render_top_bar(
                 ),
         )
         .child(
-            view()
-                .flex_row()
+            toolbar()
+                .accessibility_label("顶栏操作")
                 .items_center()
                 .flex_shrink_0()
                 .gap_2()
+                .child(when(
+                    move || {
+                        r_qual() == ResolvedLayout::Desktop
+                            && !s_qual_vis.quality_label.get().is_empty()
+                    },
+                    move || {
+                        let s_q = s_qual_lbl.clone();
+                        view()
+                            .flex_row()
+                            .items_center()
+                            .gap(px(6.0))
+                            .px(px(8.0))
+                            .py(px(4.0))
+                            .rounded(px(RADIUS_SM))
+                            .bg(bg_surface_card())
+                            .border_1()
+                            .border_color(primary_border_soft())
+                            .child(
+                                view()
+                                    .w(px(6.0))
+                                    .h(px(6.0))
+                                    .rounded_full()
+                                    .bg(primary())
+                                    .shadow(glow_track()),
+                            )
+                            .child(
+                                text(move || s_q.quality_label.get())
+                                    .font_family(FONT_MONO_STACK)
+                                    .tabular_nums()
+                                    .text_size(px(11.0))
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(primary()),
+                            )
+                    },
+                ))
                 .when(cfg!(debug_assertions), |bar| {
                     bar.child(
-                        view()
+                        button()
+                            .accessibility_label("切换视图模式")
                             .flex_row()
                             .items_center()
                             .gap(px(5.0))
@@ -110,18 +157,17 @@ pub(super) fn render_top_bar(
                                 let m = m.clone();
                                 move || px(m().mode_btn_radius)
                             })
-                            .bg(bg_surface_high())
+                            .bg(bg_surface_card())
                             .border_1()
-                            .border_color(outline_variant())
+                            .border_color(outline())
                             .cursor_pointer()
-                            .transition()
-                            .hover(|s| {
-                                s.bg(bg_surface_high_hover())
-                                    .border_color(primary().opacity(0.6))
-                            })
-                            .active(|s| s.opacity(0.75))
+                            .transition_all()
+                            .duration(move || effective_duration(MOTION_STATE_MS))
+                            .ease_out()
+                            .hover(|s| s.bg(bg_surface_card_hover()).border_color(secondary()))
+                            .active(|s| s.scale(0.96))
                             .on_press(move || s_mode.cycle_layout_mode())
-                            .child(icon(Icon::DirectionsCar, 15.0, primary_hsla()))
+                            .child(icon(Icon::DirectionsCar, 15.0, secondary_hsla()))
                             .child(
                                 text(move || {
                                     format!("视图:{}", s_mode_lbl.layout_mode.get().label())
@@ -136,7 +182,8 @@ pub(super) fn render_top_bar(
                     )
                 })
                 .child(
-                    view()
+                    button()
+                        .accessibility_label("账号与设置")
                         .flex_row()
                         .items_center()
                         .gap(px(5.0))
@@ -148,20 +195,17 @@ pub(super) fn render_top_bar(
                             let m = m.clone();
                             move || px(m().acct_btn_py)
                         })
-                        .rounded_full()
-                        .bg(secondary_container())
+                        .rounded(px(RADIUS_DEFAULT))
+                        .bg(bg_surface_selected())
                         .border_1()
-                        .border_color(outline_variant())
+                        .border_color(primary_border_soft())
                         .cursor_pointer()
-                        .transition()
-                        .hover(|s| {
-                            s.bg(secondary_container_hover())
-                                .border_color(primary().opacity(0.75))
-                        })
-                        .active(|s| s.opacity(0.75))
-                        .on_press(move || {
-                            s_acct.ui.toggle_account_panel();
-                        })
+                        .transition_all()
+                        .duration(move || effective_duration(MOTION_STATE_MS))
+                        .ease_out()
+                        .hover(|s| s.bg(bg_surface_selected_hover()).border_color(primary()))
+                        .active(|s| s.scale(0.96))
+                        .on_press(move || s_acct.ui.toggle_account_panel())
                         .child(icon(Icon::Person, 15.0, primary_hsla()))
                         .child(
                             text(move || {

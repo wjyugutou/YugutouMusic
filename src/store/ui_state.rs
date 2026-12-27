@@ -11,6 +11,8 @@ pub struct UiState {
     pub show_driving_lyrics: Signal<bool>,
     pub show_mobile_sheet: Signal<bool>,
     pub show_mobile_lyrics: Signal<bool>,
+    pub show_mobile_folder_drawer: Signal<bool>,
+    pub show_mobile_search: Signal<bool>,
     pub scrub_preview_secs: Signal<Option<u64>>,
     pub folder_input: Signal<String>,
     pub search_query: Signal<String>,
@@ -31,6 +33,8 @@ impl UiState {
             show_driving_lyrics: signal(false),
             show_mobile_sheet: signal(false),
             show_mobile_lyrics: signal(false),
+            show_mobile_folder_drawer: signal(false),
+            show_mobile_search: signal(false),
             scrub_preview_secs: signal(None),
             folder_input: signal(String::new()),
             search_query: signal(String::new()),
@@ -75,6 +79,33 @@ impl UiState {
     pub fn toggle_mobile_lyrics(&self) {
         let cur = self.show_mobile_lyrics.get_untracked();
         self.show_mobile_lyrics.set(!cur);
+    }
+
+    #[allow(dead_code)]
+    pub fn open_mobile_folder_drawer(&self) {
+        self.show_mobile_folder_drawer.set(true);
+    }
+
+    #[allow(dead_code)]
+    pub fn close_mobile_folder_drawer(&self) {
+        self.show_mobile_folder_drawer.set(false);
+    }
+
+    #[allow(dead_code)]
+    pub fn toggle_mobile_folder_drawer(&self) {
+        let cur = self.show_mobile_folder_drawer.get_untracked();
+        self.show_mobile_folder_drawer.set(!cur);
+    }
+
+    #[allow(dead_code)]
+    pub fn toggle_mobile_search(&self) {
+        let cur = self.show_mobile_search.get_untracked();
+        self.show_mobile_search.set(!cur);
+    }
+
+    #[allow(dead_code)]
+    pub fn close_mobile_search(&self) {
+        self.show_mobile_search.set(false);
     }
 
     pub fn set_mobile_tab(&self, tab: MobileTab) {
