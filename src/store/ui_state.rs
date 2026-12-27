@@ -68,6 +68,10 @@ impl UiState {
         self.show_driving_lyrics.set(!cur);
     }
 
+    pub fn close_driving_lyrics(&self) {
+        self.show_driving_lyrics.set(false);
+    }
+
     pub fn open_mobile_sheet(&self) {
         self.show_mobile_sheet.set(true);
     }

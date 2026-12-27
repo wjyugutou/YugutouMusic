@@ -1,6 +1,6 @@
 //! Shared Tactical Cyber-HUD lyrics renderer across Desktop, Car, and Mobile shells.
 
-use nsh_base::button;
+use nsh_base::{button, toggle};
 use nsh_core::prelude::*;
 
 use crate::format::lyric_source_label;
@@ -8,16 +8,19 @@ use crate::icons::{Icon, icon};
 use crate::store::{AppStore, LyricsState};
 use crate::theme_tokens::{
     FONT_MONO_STACK, MOTION_STATE_MS, RADIUS_DEFAULT, RADIUS_SM, bg_surface_card,
-    bg_surface_card_hover, effective_duration, on_surface, on_surface_hud, on_surface_variant,
-    outline, outline_bright, primary, primary_border_soft, primary_hsla, primary_tint_bg,
+    bg_surface_card_hover, bg_surface_selected, effective_duration, glow_press_ring, on_surface,
+    on_surface_hud, on_surface_variant, outline, outline_bright, primary, primary_border_soft,
+    primary_hsla, primary_tint_bg,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum LyricsVariant {
     /// Desktop pure lyrics column: top/bottom linear mask fade, cyan active line, click-to-seek.
     Immersive,
-    /// Car HUD persistent 1–2 line high-contrast card (zero loop animations).
+    /// Car HUD persistent 1–2 line high-contrast clickable card (zero loop animations).
     CarCompact,
+    /// Car right-pane large-type sunlight-legible lyrics view (click line to seek).
+    CarDriving,
     /// Mobile fullscreen player 2–3 line preview card with "全屏歌词" expand trigger.
     MobilePreview,
     /// Mobile fullscreen scrollable lyrics view.
@@ -33,9 +36,14 @@ impl LyricsVariant {
         matches!(self, Self::Immersive)
     }
 
+    const fn is_car_driving(self) -> bool {
+        matches!(self, Self::CarDriving)
+    }
+
     const fn window_radius(self) -> usize {
         match self {
             Self::Immersive => 6,
+            Self::CarDriving => 3,
             Self::CarCompact | Self::MobilePreview => 1,
             Self::MobileFullscreen => 64,
         }
@@ -45,6 +53,7 @@ impl LyricsVariant {
         match self {
             Self::Immersive => 18.0,
             Self::CarCompact => 16.0,
+            Self::CarDriving => 28.0,
             Self::MobilePreview => 15.0,
             Self::MobileFullscreen => 20.0,
         }
@@ -53,6 +62,7 @@ impl LyricsVariant {
     const fn inactive_text_size(self) -> f32 {
         match self {
             Self::Immersive | Self::CarCompact => 14.0,
+            Self::CarDriving => 18.0,
             Self::MobilePreview => 13.0,
             Self::MobileFullscreen => 15.0,
         }
@@ -62,6 +72,7 @@ impl LyricsVariant {
         match self {
             Self::Immersive => 8.0,
             Self::CarCompact | Self::MobilePreview => 4.0,
+            Self::CarDriving => 14.0,
             Self::MobileFullscreen => 10.0,
         }
     }
@@ -144,7 +155,13 @@ fn preview_header(store: AppStore) -> impl IntoElement {
 }
 
 fn render_car_compact_card(store: AppStore) -> impl IntoElement {
-    let (s_state, s_line1, s_line2) = (store.clone(), store.clone(), store);
+    let (s_state, s_line1, s_line2, s_open, s_tog) = (
+        store.clone(),
+        store.clone(),
+        store.clone(),
+        store.clone(),
+        store,
+    );
 
     let primary_line = move || match s_state.lyrics_state.get() {
         LyricsState::Idle => "暂无正在播放曲目".to_owned(),
@@ -170,19 +187,65 @@ fn render_car_compact_card(store: AppStore) -> impl IntoElement {
             let next_idx = if lyrics.synced { s_line2.active_lyric_index.get().map_or(1, |i| i + 1) } else { 1 };
             lyrics.lines.get(next_idx).map(|l| l.text.clone()).unwrap_or_default()
         }
-        LyricsState::NotFound => "安全驾驶 · 音频本地低延迟播放中".to_owned(),
+        LyricsState::NotFound => "安全驾驶 · 点击切换右侧大字歌词视图".to_owned(),
         _ => String::new(),
     };
     let s_has_sub = secondary_line.clone();
 
-    view()
-        .w_full().min_h(px(64.0)).px(px(14.0)).py(px(10.0)).rounded(px(RADIUS_DEFAULT))
-        .bg(bg_surface_card()).border_1().border_color(outline_bright())
-        .flex_col().justify_center().gap(px(4.0))
-        .child(text(primary_line).text_size(px(16.0)).font_weight(FontWeight::BOLD).text_color(primary()).text_center().truncate())
+    toggle()
+        .pressed(move || s_open.ui.show_driving_lyrics.get())
+        .accessibility_label("切换右侧大字歌词视图")
+        .relative()
+        .w_full()
+        .min_h(px(64.0))
+        .px(px(14.0))
+        .py(px(10.0))
+        .rounded(px(RADIUS_DEFAULT))
+        .bg(bg_surface_card())
+        .border_1()
+        .border_color(outline_bright())
+        .flex_col()
+        .justify_center()
+        .gap(px(4.0))
+        .cursor_pointer()
+        .transition_all()
+        .duration(move || effective_duration(MOTION_STATE_MS))
+        .ease_out()
+        .hover(|s| s.border_color(primary()))
+        .aria_pressed(|s| s.bg(bg_surface_selected()).border_color(primary()))
+        .active(|s| s.scale(0.95).border_color(primary()).shadow(glow_press_ring()))
+        .on_change(move |next: &bool| {
+            if *next != s_tog.ui.show_driving_lyrics.get_untracked() {
+                s_tog.ui.toggle_driving_lyrics();
+            }
+        })
+        .child(
+            view()
+                .absolute()
+                .top(px(8.0))
+                .right(px(10.0))
+                .pointer_events(PointerEvents::None)
+                .child(icon(Icon::Lyrics, 15.0, primary_hsla())),
+        )
+        .child(
+            text(primary_line)
+                .pr(px(22.0))
+                .text_size(px(16.0))
+                .font_weight(FontWeight::BOLD)
+                .text_color(primary())
+                .text_center()
+                .truncate(),
+        )
         .child(when(
             move || !s_has_sub().is_empty(),
-            move || text(secondary_line.clone()).text_size(px(14.0)).text_color(on_surface_hud()).text_center().truncate(),
+            move || {
+                text(secondary_line.clone())
+                    .pr(px(22.0))
+                    .text_size(px(14.0))
+                    .text_color(on_surface_hud())
+                    .text_center()
+                    .truncate()
+            },
         ))
 }
 
@@ -326,18 +389,35 @@ fn render_synced_lyrics_body(store: AppStore, variant: LyricsVariant) -> impl In
             move |item_sig, _| {
                 let s_clk = s_seek.clone();
                 let is_active = item_sig.get_untracked().is_active;
+                let is_car = variant.is_car_driving();
                 let font_size = if is_active { variant.active_text_size() } else { variant.inactive_text_size() };
+                let inactive_color = if is_car { on_surface_hud() } else { on_surface_variant() };
+                let pad_x = if is_car { 16.0 } else { 8.0 };
+                let pad_y = if is_car { 10.0 } else if is_preview { 2.0 } else { 5.0 };
                 view()
-                    .px(px(8.0)).py(px(if is_preview { 2.0 } else { 5.0 })).rounded(px(RADIUS_DEFAULT))
-                    .opacity(if is_active { 1.0 } else { 0.82 })
+                    .px(px(pad_x)).py(px(pad_y)).rounded(px(RADIUS_DEFAULT))
+                    .opacity(if is_active { 1.0 } else if is_car { 0.92 } else { 0.82 })
                     .cursor_pointer().transition_all().duration(move || effective_duration(MOTION_STATE_MS)).ease_out()
-                    .hover(|s| s.bg(bg_surface_card())).active(|s| s.opacity(0.6))
+                    .hover(|s| s.bg(bg_surface_card()))
+                    .active(move |s| {
+                        if is_car {
+                            s.scale(0.98).bg(bg_surface_selected())
+                        } else {
+                            s.opacity(0.6)
+                        }
+                    })
                     .on_press(move || s_clk.seek_to_lyric(item_sig.get_untracked().index))
                     .child(
                         text(move || item_sig.get().text)
                             .text_size(px(font_size)).line_height(px((font_size * 1.38).round()))
-                            .font_weight(if is_active { FontWeight::BOLD } else { FontWeight::NORMAL })
-                            .text_color(if is_active { primary() } else { on_surface_variant() })
+                            .font_weight(if is_active {
+                                FontWeight::BOLD
+                            } else if is_car {
+                                FontWeight::MEDIUM
+                            } else {
+                                FontWeight::NORMAL
+                            })
+                            .text_color(if is_active { primary() } else { inactive_color })
                             .text_center().when(is_preview, |t| t.truncate()),
                     )
             },
@@ -353,25 +433,32 @@ fn render_synced_lyrics_body(store: AppStore, variant: LyricsVariant) -> impl In
 
 fn render_plain_lyrics(store: AppStore, variant: LyricsVariant) -> impl IntoElement {
     let is_preview = variant.is_preview();
+    let is_car = variant.is_car_driving();
     let text_size = variant.inactive_text_size();
-    let body = view().flex_col().gap(px(5.0)).px_2().py_1().child(each(
-        move || {
-            store
-                .lyrics
-                .get()
-                .map(|l| {
-                    let take_n = if is_preview { 3 } else { l.lines.len() };
-                    l.lines.iter().enumerate().take(take_n).map(|(i, line)| (i, line.text.clone())).collect::<Vec<_>>()
-                })
-                .unwrap_or_default()
-        },
-        |(i, _): &(usize, String)| *i,
-        move |item_sig, _| {
-            text(move || item_sig.get().1)
-                .text_size(px(text_size)).line_height(px((text_size * 1.45).round()))
-                .text_color(on_surface()).text_center().when(is_preview, |t| t.truncate())
-        },
-    ));
+    let body = view()
+        .flex_col()
+        .gap(px(if is_car { 12.0 } else { 5.0 }))
+        .px_2()
+        .py_1()
+        .child(each(
+            move || {
+                store
+                    .lyrics
+                    .get()
+                    .map(|l| {
+                        let take_n = if is_preview { 3 } else { l.lines.len() };
+                        l.lines.iter().enumerate().take(take_n).map(|(i, line)| (i, line.text.clone())).collect::<Vec<_>>()
+                    })
+                    .unwrap_or_default()
+            },
+            |(i, _): &(usize, String)| *i,
+            move |item_sig, _| {
+                text(move || item_sig.get().1)
+                    .text_size(px(text_size)).line_height(px((text_size * 1.45).round()))
+                    .text_color(if is_car { on_surface_hud() } else { on_surface() })
+                    .text_center().when(is_preview, |t| t.truncate())
+            },
+        ));
 
     if is_preview {
         return body.into_element();

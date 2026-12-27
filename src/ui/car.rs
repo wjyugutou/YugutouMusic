@@ -26,11 +26,21 @@ use super::play_mode_icon;
 use super::tracks::render_track_list;
 
 pub(super) fn render_car_layout(store: AppStore) -> impl IntoElement {
+    let s_back = store.clone();
+    on_back_press(move || {
+        if s_back.ui.show_driving_lyrics.get_untracked() {
+            s_back.ui.close_driving_lyrics();
+            true
+        } else {
+            false
+        }
+    });
+
     view()
         .flex_1().flex_row().overflow_hidden().bg(bg_surface())
         .px(px(24.0)).pt(px(18.0)).pb_safe_area_plus(px(CAR_BOTTOM_SAFE_AREA)).gap(px(20.0))
         .child(render_car_hud_panel(store.clone()))
-        .child(render_car_playlist_panel(store))
+        .child(render_car_right_panel(store))
 }
 
 fn render_car_hud_panel(store: AppStore) -> impl IntoElement {
@@ -218,11 +228,102 @@ fn car_skip_button(
         .child(icon(ico, 32.0, on_surface_hsla()))
 }
 
-fn render_car_playlist_panel(store: AppStore) -> impl IntoElement {
+fn render_car_right_panel(store: AppStore) -> impl IntoElement {
+    let s_chk = store.clone();
+    let s_lyr = store.clone();
+    let s_list = store;
+
     view()
-        .flex_grow(62.0).basis(px(0.0)).flex_col().overflow_hidden()
-        .p(px(20.0)).gap(px(14.0))
-        .rounded(px(RADIUS_DEFAULT)).bg(bg_surface_panel()).border_1().border_color(outline_bright())
-        .child(render_horizontal_folder_pills(store.clone(), true))
-        .child(scroll().flex_1().child(render_track_list(store, ResolvedLayout::Car)))
+        .flex_grow(62.0)
+        .basis(px(0.0))
+        .flex_col()
+        .overflow_hidden()
+        .p(px(20.0))
+        .gap(px(14.0))
+        .rounded(px(RADIUS_DEFAULT))
+        .bg(bg_surface_panel())
+        .border_1()
+        .border_color(outline_bright())
+        .child(
+            when(
+                move || s_chk.ui.show_driving_lyrics.get(),
+                move || render_car_driving_lyrics_view(s_lyr.clone()),
+            )
+            .otherwise(move || {
+                view()
+                    .flex_1()
+                    .flex_col()
+                    .overflow_hidden()
+                    .gap(px(14.0))
+                    .child(render_horizontal_folder_pills(s_list.clone(), true))
+                    .child(scroll().flex_1().child(render_track_list(s_list.clone(), ResolvedLayout::Car)))
+            }),
+        )
+}
+
+fn render_car_driving_lyrics_view(store: AppStore) -> impl IntoElement {
+    let s_back = store.clone();
+    view()
+        .flex_1()
+        .flex_col()
+        .overflow_hidden()
+        .gap(px(12.0))
+        .child(
+            view()
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .gap(px(12.0))
+                .pb(px(10.0))
+                .border_b_1()
+                .border_color(outline_bright())
+                .child(
+                    view()
+                        .flex_row()
+                        .items_center()
+                        .gap(px(10.0))
+                        .child(cyber_badge(
+                            || "LYRICS // 大字驾驶歌词".into(),
+                            CyberBadgeTone::Primary,
+                        ))
+                        .child(
+                            text("高对比防眩光")
+                                .font_family(FONT_MONO_STACK)
+                                .text_size(px(12.0))
+                                .text_color(on_surface_hud()),
+                        ),
+                )
+                .child(
+                    button()
+                        .accessibility_label("返回曲目列表")
+                        .flex_row()
+                        .items_center()
+                        .gap(px(6.0))
+                        .h(px(40.0))
+                        .px(px(14.0))
+                        .clip_path(CHAMFER_SM)
+                        .bg(bg_surface_card())
+                        .border_1()
+                        .border_color(outline_bright())
+                        .cursor_pointer()
+                        .transition_all()
+                        .duration(move || effective_duration(MOTION_STATE_MS))
+                        .ease_out()
+                        .hover(|s| s.bg(bg_surface_card_hover()).border_color(primary()))
+                        .active(|s| {
+                            s.scale(0.95)
+                                .border_color(primary())
+                                .shadow(glow_press_ring())
+                        })
+                        .on_press(move || s_back.ui.close_driving_lyrics())
+                        .child(icon(Icon::FormatListBulleted, 18.0, on_surface_hsla()))
+                        .child(
+                            text("返回曲目列表")
+                                .text_size(px(13.5))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(on_surface()),
+                        ),
+                ),
+        )
+        .child(lyrics_view(store, LyricsVariant::CarDriving))
 }

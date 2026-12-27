@@ -13,6 +13,14 @@ test("verifies 3-device layouts and account settings without demo playlist or co
   expect(carTexts).toContain("海豹06EV 车机");
   expect(carTexts).toContain("正在驾驶播放");
 
+  // Toggle right large-type car lyrics view via the left compact lyrics card
+  await app.press("切换右侧大字歌词视图");
+  const carLyricsTexts = app.texts().join("\n");
+  expect(carLyricsTexts).toContain("LYRICS // 大字驾驶歌词");
+  expect(carLyricsTexts).toContain("返回曲目列表");
+  await app.press("返回曲目列表");
+  expect(app.texts().join("\n")).not.toContain("LYRICS // 大字驾驶歌词");
+
   // Cycle layout: Car -> Desktop -> Mobile
   await app.press("视图:车机模式");
   expect(app.texts().join("\n")).toContain("收藏夹列表");
