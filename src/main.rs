@@ -26,6 +26,8 @@ fn main() -> impl std::process::Termination {
                 YugutouMusic::layout::DEFAULT_WINDOW_WIDTH as i32,
                 YugutouMusic::layout::DEFAULT_WINDOW_HEIGHT as i32,
             ),
+            #[cfg(target_os = "windows")]
+            appearance: nsh_core::platform::Appearance::Dark,
             ..Default::default()
         },
     )

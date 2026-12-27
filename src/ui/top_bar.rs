@@ -1,6 +1,8 @@
 //! Adaptive Tactical Cyber-HUD top navigation bar across Desktop, Car Driving, and Mobile layouts.
 
 use nsh_base::{button, toolbar};
+use nsh_core::desktop::{WindowControl, WindowMode};
+use nsh_core::element::desktop::window_state;
 use nsh_core::prelude::*;
 
 use crate::icons::{Icon, brand_logo, icon, icon_reactive};
@@ -9,8 +11,8 @@ use crate::store::AppStore;
 use crate::theme_tokens::{
     FONT_MONO_STACK, MOTION_STATE_MS, RADIUS_DEFAULT, RADIUS_SM, bg_surface_card,
     bg_surface_card_hover, bg_surface_panel, bg_surface_selected, bg_surface_selected_hover,
-    effective_duration, glow_track, on_surface, on_surface_variant, outline, primary,
-    primary_border_soft, primary_hsla, secondary, secondary_hsla,
+    effective_duration, error_color, glow_track, on_surface, on_surface_hsla, on_surface_variant,
+    outline, primary, primary_border_soft, primary_hsla, secondary, secondary_hsla,
 };
 
 pub(super) fn render_top_bar(
@@ -38,13 +40,24 @@ pub(super) fn render_top_bar(
         .flex_row()
         .items_center()
         .justify_between()
+        .window_drag(is_desktop())
         .min_h({
             let m = m.clone();
             move || px(m().top_bar_height)
         })
-        .px({
+        .pl({
             let m = m.clone();
             move || px(m().top_bar_px)
+        })
+        .pr({
+            let m = m.clone();
+            move || {
+                if is_desktop() {
+                    px(10.0)
+                } else {
+                    px(m().top_bar_px)
+                }
+            }
         })
         .py({
             let m = m.clone();
@@ -103,12 +116,17 @@ pub(super) fn render_top_bar(
                 ),
         )
         .child(
-            toolbar()
-                .accessibility_label("顶栏操作")
+            view()
+                .flex_row()
                 .items_center()
                 .flex_shrink_0()
-                .gap_2()
-                .child(when(
+                .child(
+                    toolbar()
+                        .accessibility_label("顶栏操作")
+                        .items_center()
+                        .flex_shrink_0()
+                        .gap_2()
+                        .child(when(
                     move || {
                         r_qual() == ResolvedLayout::Desktop
                             && !s_qual_vis.ui.show_account_panel.get()
@@ -282,6 +300,79 @@ pub(super) fn render_top_bar(
                             },
                             || view().w(px(6.0)).h(px(6.0)).rounded_full().bg(secondary()),
                         )),
-                ),
+                        ),
+                )
+                .child(when(is_desktop, render_window_controls)),
         )
+}
+
+fn render_window_controls() -> impl IntoElement {
+    view()
+        .flex_row()
+        .items_center()
+        .flex_shrink_0()
+        .gap(px(2.0))
+        .window_drag(false)
+        .child(
+            view()
+                .w(px(1.0))
+                .h(px(18.0))
+                .ml(px(10.0))
+                .mr(px(6.0))
+                .bg(outline()),
+        )
+        .child(window_control_button(
+            "最小化窗口",
+            WindowControl::Minimize,
+            false,
+            || Icon::WindowMinimize,
+        ))
+        .child(window_control_button(
+            "最大化或还原窗口",
+            WindowControl::Maximize,
+            false,
+            || {
+                if window_state().is_some_and(|s| s.mode == WindowMode::Maximized) {
+                    Icon::WindowRestore
+                } else {
+                    Icon::WindowMaximize
+                }
+            },
+        ))
+        .child(window_control_button(
+            "关闭窗口",
+            WindowControl::Close,
+            true,
+            || Icon::WindowClose,
+        ))
+}
+
+fn window_control_button(
+    label: &'static str,
+    control: WindowControl,
+    is_close: bool,
+    icon_fn: impl Fn() -> Icon + 'static,
+) -> impl IntoElement {
+    view()
+        .label(label)
+        .w(px(34.0))
+        .h(px(30.0))
+        .flex_row()
+        .items_center()
+        .justify_center()
+        .rounded(px(RADIUS_DEFAULT))
+        .cursor_pointer()
+        .window_drag(false)
+        .window_control(control)
+        .transition_all()
+        .duration(move || effective_duration(MOTION_STATE_MS))
+        .ease_out()
+        .hover(move |s| {
+            if is_close {
+                s.bg(error_color())
+            } else {
+                s.bg(bg_surface_card_hover())
+            }
+        })
+        .child(icon_reactive(icon_fn, 13.0, on_surface_hsla))
 }

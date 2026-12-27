@@ -47,6 +47,10 @@ pub enum Icon {
     MoreHoriz,
     MoreVert,
     Add,
+    WindowMinimize,
+    WindowMaximize,
+    WindowRestore,
+    WindowClose,
     ArrowBack,
     QrCodeScanner,
     QrCode2,
@@ -148,6 +152,14 @@ impl Icon {
                 "M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"
             }
             Self::Add => "M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z",
+            Self::WindowMinimize => "M5 11.25h14v1.5H5z",
+            Self::WindowMaximize => "M5 5h14v14H5V5zm1.5 1.5v11h11v-11h-11z",
+            Self::WindowRestore => {
+                "M7.5 4.5h12v12h-2v-1.5h.5v-9h-9v.5H7.5v-2zM4.5 7.5h12v12h-12v-12zm1.5 1.5v9h9v-9H6z"
+            }
+            Self::WindowClose => {
+                "M6.4 5.34L12 10.94l5.6-5.6 1.06 1.06L13.06 12l5.6 5.6-1.06 1.06L12 13.06l-5.6 5.6-1.06-1.06L10.94 12l-5.6-5.6 1.06-1.06z"
+            }
             Self::ArrowBack => {
                 "M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"
             }

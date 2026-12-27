@@ -12,7 +12,7 @@ pub mod store;
 pub mod theme_tokens;
 pub mod ui;
 
-use nsh_core::desktop::WindowAttributes;
+use nsh_core::desktop::{TitleBarControls, TitleBarOptions, TitleBarStyle, WindowAttributes};
 use nsh_core::element::desktop::window as app_window;
 use nsh_core::prelude::*;
 
@@ -26,8 +26,14 @@ fn native(registry: &mut Registry) {
 #[component]
 pub fn App() -> impl IntoElement {
     let store = store::AppStore::init();
+    let mut title_bar = TitleBarOptions::default();
+    title_bar.style = TitleBarStyle::Hidden;
+    title_bar.controls = TitleBarControls::App;
+    title_bar.height = Some(px(layout::ResolvedLayout::Desktop.metrics().top_bar_height));
+
     let mut window_attrs = WindowAttributes::default();
     window_attrs.close_on_press = Some(false);
+    window_attrs.title_bar = Some(title_bar);
 
     app_window()
         .id("main")
