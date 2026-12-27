@@ -12,10 +12,14 @@ pub const LRCLIB_USER_AGENT: &str = concat!(
     " (https://github.com/wjyugutou/YugutouMusic)"
 );
 
+pub const GITHUB_API_ACCEPT: &str = "application/vnd.github+json";
+
 pub(crate) const BILI_CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 pub(crate) const BILI_API_TIMEOUT: Duration = Duration::from_secs(20);
 pub(crate) const MEDIA_CHUNK_IDLE_TIMEOUT: Duration = Duration::from_secs(30);
 pub(crate) const LRCLIB_TIMEOUT: Duration = Duration::from_secs(8);
+pub(crate) const GITHUB_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+pub(crate) const GITHUB_API_TIMEOUT: Duration = Duration::from_secs(15);
 
 fn bili_default_headers() -> HeaderMap {
     let mut headers = HeaderMap::new();
@@ -57,6 +61,39 @@ pub(crate) fn build_lrclib_client() -> reqwest::Client {
         .timeout(LRCLIB_TIMEOUT)
         .build()
         .expect("failed to build LRCLIB reqwest client")
+}
+
+/// Builds the GitHub Releases API client (with system-proxy enabled).
+pub(crate) fn build_github_api_client() -> reqwest::Client {
+    let mut headers = HeaderMap::new();
+    headers.insert(USER_AGENT, HeaderValue::from_static(LRCLIB_USER_AGENT));
+    headers.insert(
+        reqwest::header::ACCEPT,
+        HeaderValue::from_static(GITHUB_API_ACCEPT),
+    );
+    reqwest::Client::builder()
+        .default_headers(headers)
+        .connect_timeout(GITHUB_CONNECT_TIMEOUT)
+        .timeout(GITHUB_API_TIMEOUT)
+        .build()
+        .expect("failed to build GitHub API reqwest client")
+}
+
+#[cfg(test)]
+pub(crate) fn build_test_github_api_client() -> reqwest::Client {
+    let mut headers = HeaderMap::new();
+    headers.insert(USER_AGENT, HeaderValue::from_static(LRCLIB_USER_AGENT));
+    headers.insert(
+        reqwest::header::ACCEPT,
+        HeaderValue::from_static(GITHUB_API_ACCEPT),
+    );
+    reqwest::Client::builder()
+        .default_headers(headers)
+        .connect_timeout(GITHUB_CONNECT_TIMEOUT)
+        .timeout(GITHUB_API_TIMEOUT)
+        .no_proxy()
+        .build()
+        .expect("failed to build test GitHub API reqwest client")
 }
 
 #[cfg(test)]

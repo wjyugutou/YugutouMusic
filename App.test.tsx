@@ -19,14 +19,16 @@ test("verifies 3-device layouts and account settings without demo playlist or co
   await app.press("视图:桌面模式");
   expect(app.texts().join("\n")).toContain("点击展开全屏播放与歌词");
 
-  // Open Account / Settings panel in Mobile layout and verify App login & no Cookie login
+  // Open Account / Settings panel in Mobile layout and verify App login, settings header & updater
   await app.press("登录/设置");
   const settingsTexts = app.texts().join("\n");
+  expect(settingsTexts).toContain("系统设置与版本管理");
   expect(settingsTexts).toContain("B站账号登录");
   expect(settingsTexts).toContain("拉起 B站 App 登录");
   expect(settingsTexts).not.toContain("Cookie 登录");
   expect(settingsTexts).toContain("离线缓存与多端同步");
   expect(settingsTexts).toContain("应用更新（nsh/updater）");
+  expect(settingsTexts).toContain("检查更新");
   await app.press("返回播放器");
   expect(app.texts().join("\n")).toContain("鱼骨头播放器");
 });

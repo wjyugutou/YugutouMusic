@@ -3,6 +3,7 @@ mod library;
 mod lyrics;
 mod playback;
 mod ui_state;
+mod updater;
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
@@ -14,7 +15,9 @@ use apm_core::{
     LyricsCache, LyricsService, PlayMode, PlayQueue, Track,
 };
 use nsh_core::prelude::*;
-use nsh_core::runtime::{UpdatePromptOptions, prompt_for_update};
+use nsh_core::runtime::{
+    UpdatePrompt, UpdatePromptOptions, prompt_for_update, set_update_presenter,
+};
 use nsh_core::storage::Storage;
 
 use crate::config::AppConfig;
@@ -24,8 +27,12 @@ use crate::layout::DeviceLayout;
 pub use self::auth::QrLoginPhase;
 pub use self::playback::PlaybackPhase;
 pub use self::ui_state::UiState;
+pub use self::updater::{
+    UpdateAvailableInfo, UpdateDownloadProgress, UpdateReadyInfo, UpdaterPhase,
+};
 
 const STORAGE_KEY: &str = "yugutou_music_state_v1";
+pub const GITHUB_REPO: &str = "wjyugutou/YugutouMusic";
 pub const RELEASES_URL: &str = "https://github.com/wjyugutou/YugutouMusic/releases";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -101,7 +108,8 @@ pub struct AppStore {
     pub quality_label: Signal<String>,
     pub clean_titles: Signal<bool>,
     pub loading_folder: Signal<bool>,
-    pub checking_update: Signal<bool>,
+    pub updater_phase: Signal<UpdaterPhase>,
+    pub updater_last_checked: Signal<Option<String>>,
     pub status_message: Signal<String>,
     pub cache_stats: Signal<CacheStats>,
     pub cached_keys: Signal<Rc<HashSet<String>>>,
@@ -118,9 +126,12 @@ pub struct AppStore {
     qr_poll_task: Rc<RefCell<Option<Spawned<()>>>>,
     folder_load_task: Rc<RefCell<Option<Spawned<()>>>>,
     folder_sync_task: Rc<RefCell<Option<Spawned<()>>>>,
+    updater_task: Rc<RefCell<Option<Spawned<()>>>>,
+    updater_prompt: Rc<RefCell<Option<UpdatePrompt>>>,
     play_generation: Rc<Cell<u64>>,
     folder_load_generation: Rc<Cell<u64>>,
     auth_generation: Rc<Cell<u64>>,
+    updater_generation: Rc<Cell<u64>>,
 }
 
 impl AppStore {
@@ -164,7 +175,8 @@ impl AppStore {
             quality_label: signal(String::new()),
             clean_titles: signal(persisted.clean_titles),
             loading_folder: signal(false),
-            checking_update: signal(false),
+            updater_phase: signal(UpdaterPhase::Idle),
+            updater_last_checked: signal(None),
             status_message: signal("就绪 · 可登录 B站同步收藏夹，或直接输入公开收藏夹 ID".into()),
             cache_stats: signal(cache_stats_val),
             cached_keys: signal(initial_cached_keys),
@@ -180,9 +192,12 @@ impl AppStore {
             qr_poll_task: Rc::new(RefCell::new(None)),
             folder_load_task: Rc::new(RefCell::new(None)),
             folder_sync_task: Rc::new(RefCell::new(None)),
+            updater_task: Rc::new(RefCell::new(None)),
+            updater_prompt: Rc::new(RefCell::new(None)),
             play_generation: Rc::new(Cell::new(0)),
             folder_load_generation: Rc::new(Cell::new(0)),
             auth_generation: Rc::new(Cell::new(0)),
+            updater_generation: Rc::new(Cell::new(0)),
         };
 
         store.install_media_session_handlers();
@@ -206,6 +221,16 @@ impl AppStore {
         // and macOS uses `NSURLSession`, both honoring system proxy settings natively.
         #[cfg(any(target_os = "windows", target_os = "linux"))]
         nsh_core::runtime::set_updater_transport(apm_core::updater_http::get);
+
+        // Intercept NSH's built-in desktop update window so updates surface inside
+        // the Cyber-HUD Settings panel instead of an external popup.
+        if is_desktop() {
+            let presenter_store = store.clone();
+            set_update_presenter(move |prompt: &UpdatePrompt| {
+                presenter_store.on_nsh_update_prompt(prompt.clone());
+                true
+            });
+        }
 
         // Quietly check for packaged app updates on startup via `nsh/updater`.
         let lang = locale().as_str().to_owned();
@@ -275,24 +300,6 @@ impl AppStore {
             "已显示原始 B站标题".into()
         });
         self.persist();
-    }
-
-    pub fn check_for_updates(&self) {
-        if self.checking_update.get_untracked() {
-            return;
-        }
-        self.checking_update.set(true);
-        self.status_message
-            .set("正在通过 nsh/updater 检查更新...".into());
-        let lang = locale().as_str().to_owned();
-        let store = self.clone();
-        self.spawn_store(async move {
-            prompt_for_update(UpdatePromptOptions::default().locale(lang)).await;
-            store.checking_update.set(false);
-            store
-                .status_message
-                .set("更新检查已完成（开发运行无打包配置时不会弹窗）".into());
-        });
     }
 
     pub fn open_releases_page(&self) {

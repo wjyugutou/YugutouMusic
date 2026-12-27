@@ -213,6 +213,16 @@ pub fn error_hover_bg() -> AdaptiveColor {
     rgba(0xFF544929).into()
 }
 
+/// Subtle translucent rose tint & border for error/logged-out badges and buttons.
+#[allow(dead_code)]
+pub fn error_tint_bg() -> AdaptiveColor {
+    rgba(0xFF54491F).into()
+}
+#[allow(dead_code)]
+pub fn error_border_soft() -> AdaptiveColor {
+    rgba(0xFF544966).into()
+}
+
 /// Translucent scrim for active equalizer overlay over cover art.
 pub fn scrim_dark() -> AdaptiveColor {
     rgba(0x0A0C10B8).into()

@@ -81,6 +81,16 @@ impl AppStore {
         self.start_login(true);
     }
 
+    /// Cancels any active QR login polling and collapses the QR drawer.
+    pub fn dismiss_qr_login(&self) {
+        if let Some(prev) = self.qr_poll_task.borrow_mut().take() {
+            prev.cancel();
+        }
+        self.auth_generation
+            .set(self.auth_generation.get().wrapping_add(1));
+        self.qr_phase.set(QrLoginPhase::Idle);
+    }
+
     /// Opens the active QR login confirmation URL in the installed Bilibili mobile App.
     pub fn open_qr_in_bilibili_app(&self) {
         let Some(qr) = self

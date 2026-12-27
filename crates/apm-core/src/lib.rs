@@ -9,6 +9,7 @@ pub(crate) mod lyrics_service;
 pub(crate) mod models;
 pub(crate) mod qr;
 pub(crate) mod queue;
+pub(crate) mod release;
 pub(crate) mod title_clean;
 #[cfg(feature = "updater-transport")]
 pub mod updater_http;
@@ -27,4 +28,5 @@ pub use models::{
 };
 pub use qr::{QrMatrix, encode_qr};
 pub use queue::PlayQueue;
+pub use release::{ReleaseAsset, ReleaseInfo, fetch_latest_github_release, is_newer_version};
 pub use title_clean::clean_song_title;

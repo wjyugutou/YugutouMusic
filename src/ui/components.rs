@@ -14,8 +14,9 @@ use crate::theme_tokens::{
     SLIDER_TRACK_CLASS_DESKTOP, SLIDER_TRACK_CLASS_MOBILE, SLIDER_TRACK_CLASS_VOLUME,
     bg_surface_card, bg_surface_card_hover, bg_surface_panel, effective_duration,
     glow_press_ring, glow_primary, glow_track, neutral_tint_bg, on_primary, on_primary_hsla,
-    on_surface, on_surface_variant, outline, outline_bright, primary, primary_border_soft,
-    primary_hover, primary_tint_bg, secondary, secondary_border_soft, secondary_tint_bg,
+    on_secondary, on_surface, on_surface_variant, outline, outline_bright, primary,
+    primary_border_soft, primary_hover, primary_tint_bg, secondary, secondary_border_soft,
+    secondary_tint_bg,
 };
 
 fn cyber_tooltip(label: &'static str) -> impl IntoTooltip {
@@ -35,6 +36,7 @@ fn cyber_tooltip(label: &'static str) -> impl IntoTooltip {
 pub(super) enum CyberBadgeTone {
     Primary,
     Secondary,
+    SecondarySolid,
     Neutral,
 }
 
@@ -42,6 +44,7 @@ pub(super) fn cyber_badge(label: impl Fn() -> String + 'static, tone: CyberBadge
     let (bg_col, border_col, fg_col) = match tone {
         CyberBadgeTone::Primary => (primary_tint_bg(), primary_border_soft(), primary()),
         CyberBadgeTone::Secondary => (secondary_tint_bg(), secondary_border_soft(), secondary()),
+        CyberBadgeTone::SecondarySolid => (secondary(), secondary(), on_secondary()),
         CyberBadgeTone::Neutral => (neutral_tint_bg(), outline(), on_surface_variant()),
     };
     view()

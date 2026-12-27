@@ -16,6 +16,7 @@ mod lyrics_panel;
 mod mobile;
 mod top_bar;
 mod tracks;
+mod updater_card;
 
 use apm_core::PlayMode;
 use nsh_core::prelude::*;

@@ -3,7 +3,7 @@
 use nsh_base::{button, toolbar};
 use nsh_core::prelude::*;
 
-use crate::icons::{Icon, brand_logo, icon};
+use crate::icons::{Icon, brand_logo, icon, icon_reactive};
 use crate::layout::ResolvedLayout;
 use crate::store::AppStore;
 use crate::theme_tokens::{
@@ -19,14 +19,19 @@ pub(super) fn render_top_bar(
 ) -> impl IntoElement {
     let r_sub = resolved.clone();
     let r_qual = resolved.clone();
+    let r_cache = resolved.clone();
     let m = move || resolved().metrics();
 
     let s_status = store.clone();
     let s_qual_vis = store.clone();
     let s_qual_lbl = store.clone();
+    let s_cache_vis = store.clone();
+    let s_cache_lbl = store.clone();
     let s_mode = store.clone();
     let s_mode_lbl = store.clone();
     let s_acct = store.clone();
+    let s_acct_ico = store.clone();
+    let s_acct_dot = store.clone();
     let s_acct_lbl = store;
 
     view()
@@ -106,6 +111,7 @@ pub(super) fn render_top_bar(
                 .child(when(
                     move || {
                         r_qual() == ResolvedLayout::Desktop
+                            && !s_qual_vis.ui.show_account_panel.get()
                             && !s_qual_vis.quality_label.get().is_empty()
                     },
                     move || {
@@ -135,6 +141,36 @@ pub(super) fn render_top_bar(
                                     .text_size(px(11.0))
                                     .font_weight(FontWeight::BOLD)
                                     .text_color(primary()),
+                            )
+                    },
+                ))
+                .child(when(
+                    move || {
+                        r_cache() == ResolvedLayout::Desktop
+                            && s_cache_vis.ui.show_account_panel.get()
+                    },
+                    move || {
+                        let s_c = s_cache_lbl.clone();
+                        view()
+                            .flex_row()
+                            .items_center()
+                            .gap(px(6.0))
+                            .px(px(8.0))
+                            .py(px(4.0))
+                            .rounded(px(RADIUS_SM))
+                            .bg(bg_surface_card())
+                            .border_1()
+                            .border_color(outline())
+                            .child(view().w(px(6.0)).h(px(6.0)).rounded_full().bg(primary()))
+                            .child(
+                                text(move || {
+                                    format!("本地缓存 · {} 首", s_c.cache_stats.get().file_count)
+                                })
+                                .font_family(FONT_MONO_STACK)
+                                .tabular_nums()
+                                .text_size(px(11.0))
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(on_surface()),
                             )
                     },
                 ))
@@ -206,7 +242,17 @@ pub(super) fn render_top_bar(
                         .hover(|s| s.bg(bg_surface_selected_hover()).border_color(primary()))
                         .active(|s| s.scale(0.96))
                         .on_press(move || s_acct.ui.toggle_account_panel())
-                        .child(icon(Icon::Person, 15.0, primary_hsla()))
+                        .child(icon_reactive(
+                            move || {
+                                if s_acct_ico.ui.show_account_panel.get() {
+                                    Icon::ArrowBack
+                                } else {
+                                    Icon::Person
+                                }
+                            },
+                            15.0,
+                            primary_hsla,
+                        ))
                         .child(
                             text(move || {
                                 if s_acct_lbl.ui.show_account_panel.get() {
@@ -226,7 +272,16 @@ pub(super) fn render_top_bar(
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(on_surface())
                             .truncate(),
-                        ),
+                        )
+                        .child(when(
+                            move || {
+                                !s_acct_dot.ui.show_account_panel.get()
+                                    && s_acct_dot
+                                        .updater_phase
+                                        .with(|p| p.has_actionable_update())
+                            },
+                            || view().w(px(6.0)).h(px(6.0)).rounded_full().bg(secondary()),
+                        )),
                 ),
         )
 }
