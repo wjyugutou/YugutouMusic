@@ -4472,7 +4472,7 @@ dependencies = [
 
 [[package]]
 name = "yugutou-music-core"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "fastrand",
  "hex",
@@ -4489,7 +4489,7 @@ dependencies = [
 
 [[package]]
 name = "yugutou_music"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "env_logger",
  "nsh-base",
