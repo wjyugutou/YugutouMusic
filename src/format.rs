@@ -1,4 +1,4 @@
-use apm_core::{LyricSource, PlayMode};
+use yugutou_music_core::{LyricSource, PlayMode};
 
 /// Formats seconds as `MM:SS` or `H:MM:SS`.
 pub fn format_duration(total_secs: u64) -> String {

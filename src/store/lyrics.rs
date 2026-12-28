@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use apm_core::Track;
+use yugutou_music_core::Track;
 use nsh_core::prelude::*;
 
 use super::{AppStore, LyricsState};

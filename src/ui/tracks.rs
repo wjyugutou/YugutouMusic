@@ -1,7 +1,7 @@
 //! Shared Tactical Cyber-HUD track widgets:
 //! toolbar (title cleaning, play all, search) and track list rows across Desktop / Car / Mobile.
 
-use apm_core::Track;
+use yugutou_music_core::Track;
 use nsh_base::button;
 use nsh_core::element::input;
 use nsh_core::prelude::*;

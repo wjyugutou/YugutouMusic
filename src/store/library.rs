@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::rc::Rc;
 use std::time::Duration;
 
-use apm_core::{FavFolder, FolderSource, MAX_FOLDER_PAGES, Track, parse_fav_media_id};
+use yugutou_music_core::{FavFolder, FolderSource, MAX_FOLDER_PAGES, Track, parse_fav_media_id};
 use nsh_core::prelude::*;
 
 use super::{AppStore, MobileTab, PlaybackPhase, format_apm_error};

@@ -1,7 +1,7 @@
 //! Shared Tactical Cyber-HUD favorite folder widgets:
 //! import box, sidebar list, and horizontal switcher pills.
 
-use apm_core::FavFolder;
+use yugutou_music_core::FavFolder;
 use nsh_base::button;
 use nsh_core::element::input;
 use nsh_core::prelude::*;

@@ -100,23 +100,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "apm-core"
-version = "1.1.0"
-dependencies = [
- "fastrand",
- "hex",
- "log",
- "md-5",
- "qrcode",
- "reqwest",
- "serde",
- "serde_json",
- "thiserror",
- "tokio",
- "url",
-]
-
-[[package]]
 name = "arc-swap"
 version = "1.9.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4488,10 +4471,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "yugutou-music-core"
+version = "1.1.0"
+dependencies = [
+ "fastrand",
+ "hex",
+ "log",
+ "md-5",
+ "qrcode",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "yugutou_music"
 version = "1.1.0"
 dependencies = [
- "apm-core",
  "env_logger",
  "nsh-base",
  "nsh-core",
@@ -4501,6 +4500,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+ "yugutou-music-core",
 ]
 
 [[package]]

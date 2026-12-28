@@ -10,15 +10,15 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use apm_core::{
-    ApmError, AudioCache, BiliClient, BiliSession, CacheStats, FavFolder, FolderSource, Lyrics,
-    LyricsCache, LyricsService, PlayMode, PlayQueue, Track,
-};
 use nsh_core::prelude::*;
 use nsh_core::runtime::{
     UpdatePrompt, UpdatePromptOptions, prompt_for_update, set_update_presenter,
 };
 use nsh_core::storage::Storage;
+use yugutou_music_core::{
+    ApmError, AudioCache, BiliClient, BiliSession, CacheStats, FavFolder, FolderSource, Lyrics,
+    LyricsCache, LyricsService, PlayMode, PlayQueue, Track,
+};
 
 use crate::config::AppConfig;
 use crate::format::play_mode_label;
@@ -76,7 +76,7 @@ pub(super) fn format_apm_error(action: &str, err: &ApmError) -> String {
     }
 }
 
-/// Central reactive store connecting `apm-core` (Bilibili API, WBI, audio cache, queue)
+/// Central reactive store connecting `yugutou-music-core` (Bilibili API, WBI, audio cache, queue)
 /// to NSH reactive signals, `AudioPlayer`, `MediaSession`, and persistent `Storage`.
 #[derive(Clone)]
 pub struct AppStore {
@@ -217,12 +217,12 @@ impl AppStore {
         }
 
         // Windows/Linux NSH backends use ureq without `win-system-proxy`; route
-        // updater requests through `apm-core`'s reqwest client (with `system-proxy`)
+        // updater requests through `yugutou-music-core`'s reqwest client (with `system-proxy`)
         // so OS proxy settings and env vars are honored.
         // Android uses Java's `HttpURLConnection` (`nsh-platform-android/src/net.rs`),
         // and macOS uses `NSURLSession`, both honoring system proxy settings natively.
         #[cfg(any(target_os = "windows", target_os = "linux"))]
-        nsh_core::runtime::set_updater_transport(apm_core::updater_http::get);
+        nsh_core::runtime::set_updater_transport(yugutou_music_core::updater_http::get);
 
         // Intercept NSH's built-in desktop update window so updates surface inside
         // the Cyber-HUD Settings panel instead of an external popup.

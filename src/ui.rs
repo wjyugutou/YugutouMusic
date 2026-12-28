@@ -18,7 +18,7 @@ mod top_bar;
 mod tracks;
 mod updater_card;
 
-use apm_core::PlayMode;
+use yugutou_music_core::PlayMode;
 use nsh_core::prelude::*;
 
 use crate::icons::Icon;

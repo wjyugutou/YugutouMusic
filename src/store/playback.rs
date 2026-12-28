@@ -2,9 +2,9 @@ use std::collections::HashSet;
 use std::rc::Rc;
 use std::time::Duration;
 
-use apm_core::{AudioCache, Track};
 use nsh_core::audio::{AudioEvent, PlayerSettings};
 use nsh_core::prelude::*;
+use yugutou_music_core::{AudioCache, Track};
 
 use crate::format::format_bytes;
 
@@ -153,7 +153,7 @@ impl AppStore {
     }
 
     /// Plays a specific track by ID: syncs the browsing folder into the playback queue if needed,
-    /// resolves/caches the DASH audio stream via `apm-core`, hands the local `file://` URI to
+    /// resolves/caches the DASH audio stream via `yugutou-music-core`, hands the local `file://` URI to
     /// NSH's native `AudioPlayer`, and updates `MediaSession`.
     pub fn play_track_by_id(&self, track_id: &str) {
         let browse_folder_id = self.selected_folder_id.get_untracked();
@@ -412,13 +412,9 @@ impl AppStore {
             };
 
             let track_key = AudioCache::cache_key(&track.bvid, track.cid);
-            let stem_key = path
-                .file_stem()
-                .and_then(|s| s.to_str())
-                .map(str::to_owned);
+            let stem_key = path.file_stem().and_then(|s| s.to_str()).map(str::to_owned);
             let needs_cache_update = store.cached_keys.with_untracked(|keys| {
-                !keys.contains(&track_key)
-                    || stem_key.as_ref().is_some_and(|k| !keys.contains(k))
+                !keys.contains(&track_key) || stem_key.as_ref().is_some_and(|k| !keys.contains(k))
             });
             if needs_cache_update {
                 let mut next_keys = store.cached_keys.with_untracked(|k| (**k).clone());
@@ -435,7 +431,8 @@ impl AppStore {
             let should_auto_play = matches!(
                 store.playback_phase.get_untracked(),
                 PlaybackPhase::Preparing {
-                    auto_play: true, ..
+                    auto_play: true,
+                    ..
                 }
             );
 

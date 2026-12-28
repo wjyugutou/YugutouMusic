@@ -2,7 +2,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use apm_core::{
+use yugutou_music_core::{
     ReleaseAsset, ReleaseInfo, fetch_latest_github_release, is_newer_version, normalize_version,
 };
 use nsh_core::prelude::*;

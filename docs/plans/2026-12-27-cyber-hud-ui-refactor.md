@@ -3,7 +3,7 @@
 > **阶段 1 交付物（调研与规划）** — 待确认后再开始阶段 2/3 编码实施。
 > - **Stitch 设计稿**：`projects/12619501898528857183`（*Cyber-HUD 音乐播放器 UI 设计*，含 1 份 Design System + 4 个 Screen）
 > - **NativeShell 版本**：`nsh-core = "0.11.0"`、`nsh-base = "0.11.0"`、`nsh-platform-* = "0.11.0"`（已对照本地 Cargo registry 源码逐项核实）
-> - **业务红线**：`crates/apm-core/`、`src/store/{auth,library,lyrics,playback}.rs` 核心播放/缓存/鉴权/歌词/队列数据流 **零改动**；`App.test.tsx` 全部文案锚点完整保留。
+> - **业务红线**：`crates/yugutou-music-core/`、`src/store/{auth,library,lyrics,playback}.rs` 核心播放/缓存/鉴权/歌词/队列数据流 **零改动**；`App.test.tsx` 全部文案锚点完整保留。
 
 ---
 
@@ -145,7 +145,7 @@
 | 阶段 3.2 | `src/ui/car.rs` | 重构 | 海豹 06EV 38%/62% HUD 驾驶模式、常驻 1–2 行歌词、收藏+循环+随机辅控、双重 32px Bottom Safe Area、零循环动画 |
 | 阶段 3.3 | `src/ui/mobile.rs` & `src/ui/mod.rs` | 重构 | 横向胶囊 + 固定抽屉入口（`nsh_base::sheet`）、悬浮卡片式迷你播控条（16px 底部安全边距）、同源全屏正在播放页（HUD 四角框 + 歌词预览 + 顺滑展开过渡） |
 
-> **零修改承诺**：`crates/apm-core/**`、`src/store/{mod,auth,library,lyrics,playback}.rs`、`src/config.rs`、`src/desktop_tray.rs` 均不作业务逻辑修改。
+> **零修改承诺**：`crates/yugutou-music-core/**`、`src/store/{mod,auth,library,lyrics,playback}.rs`、`src/config.rs`、`src/desktop_tray.rs` 均不作业务逻辑修改。
 
 ---
 

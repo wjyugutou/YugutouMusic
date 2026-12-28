@@ -29,7 +29,7 @@
 
 ```text
 YugutouMusic/
-├── crates/apm-core/          # 纯 Rust 核心引擎（零 UI 依赖）
+├── crates/yugutou-music-core/          # 纯 Rust 核心引擎（零 UI 依赖）
 │   └── src/
 │       ├── wbi.rs            # B站 WBI 签名 (mixinKeyEncTab + MD5 w_rid)
 │       ├── bilibili.rs       # 扫码登录、收藏夹拉取、多P展开、DASH 音频与字幕解析
@@ -112,7 +112,7 @@ nsh package --target android    # 打包 Android APK（手机竖屏 + 车机横�
 # 预览变更（不修改文件与 Git 状态）
 pwsh -File scripts/release.ps1 0.2.0 -DryRun
 
-# 同步更新 nsh.json（version + build 自增）、Cargo.toml、crates/apm-core/Cargo.toml 与 Cargo.lock，提交并打 tag 推送
+# 同步更新 nsh.json（version + build 自增）、Cargo.toml、crates/yugutou-music-core/Cargo.toml 与 Cargo.lock，提交并打 tag 推送
 pwsh -File scripts/release.ps1 0.2.0 -Push
 
 # 若需覆盖已存在的同名 tag（如修复版本不一致导致的 CI 失败）

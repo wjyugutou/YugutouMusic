@@ -1,7 +1,7 @@
 use std::rc::Rc;
 use std::time::Duration;
 
-use apm_core::{
+use yugutou_music_core::{
     ApmError, FavFolder, FolderSource, QrCodeSession, QrMatrix, QrPollStatus, encode_qr,
 };
 use nsh_core::prelude::*;

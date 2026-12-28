@@ -1,5 +1,5 @@
-use apm_core::{BiliSession, FavFolder, PlayMode};
 use serde::{Deserialize, Serialize};
+use yugutou_music_core::{BiliSession, FavFolder, PlayMode};
 
 use crate::layout::DeviceLayout;
 

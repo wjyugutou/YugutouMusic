@@ -6,7 +6,7 @@ license-file = "LICENSE"
 publish = false
 
 [workspace]
-members = [".", "crates/apm-core"]
+members = [".", "crates/yugutou-music-core"]
 resolver = "3"
 
 [features]
@@ -20,7 +20,7 @@ path = "src/main.rs"
 required-features = []
 
 [dependencies]
-apm-core = { path = "crates/apm-core" }
+yugutou-music-core = { path = "crates/yugutou-music-core" }
 nsh-core = "0.11.0"
 nsh-base = "0.11.0"
 env_logger = "0.11"
@@ -29,13 +29,27 @@ serde_json = "1"
 tokio = { version = "1", features = ["sync", "time"] }
 
 [target.'cfg(any(target_os = "windows", target_os = "linux"))'.dependencies]
-apm-core = { path = "crates/apm-core", features = ["updater-transport"] }
+yugutou-music-core = { path = "crates/yugutou-music-core", features = [
+  "updater-transport",
+] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-nsh-platform-linux = { version = "0.11.0", default-features = false, features = ["svg", "net", "updater"], optional = true }
+nsh-platform-linux = { version = "0.11.0", default-features = false, features = [
+  "svg",
+  "net",
+  "updater",
+], optional = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-nsh-platform-macos = { version = "0.11.0", default-features = false, features = ["svg", "updater"] }
+nsh-platform-macos = { version = "0.11.0", default-features = false, features = [
+  "svg",
+  "updater",
+] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
-nsh-platform-windows = { version = "0.11.0", default-features = false, features = ["svg", "net", "media", "updater"] }
+nsh-platform-windows = { version = "0.11.0", default-features = false, features = [
+  "svg",
+  "net",
+  "media",
+  "updater",
+] }

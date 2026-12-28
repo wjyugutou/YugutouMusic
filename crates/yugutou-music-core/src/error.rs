@@ -1,6 +1,6 @@
 use thiserror::Error;
 
-/// Unified error type for `apm-core`.
+/// Unified error type for `yugutou-music-core`.
 #[derive(Debug, Error)]
 pub enum ApmError {
     #[error("网络请求失败: {0}")]
@@ -31,10 +31,7 @@ pub enum ApmError {
 impl ApmError {
     /// Returns true if the error indicates missing or expired Bilibili login credentials.
     pub fn is_auth_expired(&self) -> bool {
-        matches!(
-            self,
-            Self::LoginRequired | Self::BiliApi { code: -101, .. }
-        )
+        matches!(self, Self::LoginRequired | Self::BiliApi { code: -101, .. })
     }
 
     /// Returns true if the error indicates Bilibili/HTTP rate limiting or risk-control throttling.
@@ -144,10 +141,8 @@ mod tests {
         ));
         assert!(io_timeout.is_retryable());
 
-        let io_not_found = ApmError::Io(std::io::Error::new(
-            std::io::ErrorKind::NotFound,
-            "missing",
-        ));
+        let io_not_found =
+            ApmError::Io(std::io::Error::new(std::io::ErrorKind::NotFound, "missing"));
         assert!(!io_not_found.is_retryable());
         assert!(!ApmError::InvalidFolderId("bad".into()).is_retryable());
         assert!(!ApmError::NoAudioStream("none".into()).is_retryable());

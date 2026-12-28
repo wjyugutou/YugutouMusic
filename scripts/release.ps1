@@ -64,7 +64,7 @@ try {
 
     $nshPath = Join-Path $repoRoot 'nsh.json'
     $rootCargoPath = Join-Path $repoRoot 'Cargo.toml'
-    $coreCargoPath = Join-Path $repoRoot 'crates/apm-core/Cargo.toml'
+    $coreCargoPath = Join-Path $repoRoot 'crates/yugutou-music-core/Cargo.toml'
     $lockPath = Join-Path $repoRoot 'Cargo.lock'
 
     $nshText = [IO.File]::ReadAllText($nshPath)
@@ -81,9 +81,9 @@ try {
     $newNshText = Replace-ExactlyOnce $nshText '("version"\s*:\s*")[^"]+(")' "`${1}$ver`${2}" 'nsh.json version'
     $newNshText = Replace-ExactlyOnce $newNshText '("build"\s*:\s*)\d+' "`${1}$newBuild" 'nsh.json build'
     $newRootCargoText = Replace-ExactlyOnce $rootCargoText '(?ms)(\[package\].*?^version\s*=\s*")[^"]+(")' "`${1}$ver`${2}" 'Cargo.toml [package].version'
-    $newCoreCargoText = Replace-ExactlyOnce $coreCargoText '(?ms)(\[package\].*?^version\s*=\s*")[^"]+(")' "`${1}$ver`${2}" 'crates/apm-core/Cargo.toml [package].version'
+    $newCoreCargoText = Replace-ExactlyOnce $coreCargoText '(?ms)(\[package\].*?^version\s*=\s*")[^"]+(")' "`${1}$ver`${2}" 'crates/yugutou-music-core/Cargo.toml [package].version'
     $newLockText = Replace-ExactlyOnce $lockText '(?m)(^name\s*=\s*"YugutouMusic"\r?\nversion\s*=\s*")[^"]+(")' "`${1}$ver`${2}" 'Cargo.lock YugutouMusic version'
-    $newLockText = Replace-ExactlyOnce $newLockText '(?m)(^name\s*=\s*"apm-core"\r?\nversion\s*=\s*")[^"]+(")' "`${1}$ver`${2}" 'Cargo.lock apm-core version'
+    $newLockText = Replace-ExactlyOnce $newLockText '(?m)(^name\s*=\s*"yugutou-music-core"\r?\nversion\s*=\s*")[^"]+(")' "`${1}$ver`${2}" 'Cargo.lock yugutou-music-core version'
 
     $branch = [string](Invoke-Git -Arguments @('branch', '--show-current'))
     $branch = $branch ? $branch.Trim() : 'HEAD'
@@ -91,8 +91,8 @@ try {
     Write-Host "Release plan:"
     Write-Host "  nsh.json                   version: $oldVersion -> $ver, build: $oldBuild -> $newBuild"
     Write-Host "  Cargo.toml                 version: -> $ver"
-    Write-Host "  crates/apm-core/Cargo.toml version: -> $ver"
-    Write-Host "  Cargo.lock                 YugutouMusic & apm-core -> $ver"
+    Write-Host "  crates/yugutou-music-core/Cargo.toml version: -> $ver"
+    Write-Host "  Cargo.lock                 YugutouMusic & yugutou-music-core -> $ver"
     Write-Host "  Git commit                 chore: release $tag (on $branch)"
     Write-Host "  Git tag                    $tag$(($localTagExists -and $Retag) ? ' (retag)' : '')"
     Write-Host "  Push to origin             $($Push ? 'yes' : 'no')"
@@ -107,7 +107,7 @@ try {
     [IO.File]::WriteAllText($coreCargoPath, $newCoreCargoText)
     [IO.File]::WriteAllText($lockPath, $newLockText)
 
-    $filesToStage = @('nsh.json', 'Cargo.toml', 'crates/apm-core/Cargo.toml', 'Cargo.lock')
+    $filesToStage = @('nsh.json', 'Cargo.toml', 'crates/yugutou-music-core/Cargo.toml', 'Cargo.lock')
     Invoke-Git -Arguments (@('add', '--') + $filesToStage) | Out-Null
 
     & git diff --cached --quiet
