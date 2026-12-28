@@ -112,7 +112,9 @@ impl AppStore {
             .qr_phase
             .with_untracked(|phase| phase.session().map(|qr| qr.url.clone()));
         if let Some(url) = url {
-            let _ = set_clipboard_text(url);
+            self.spawn_store(async move {
+                let _ = set_clipboard_text(url).await;
+            });
             self.status_message
                 .set("已复制 B站登录链接，请用手机 B站打开确认".into());
         }

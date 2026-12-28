@@ -98,7 +98,7 @@ fn render_desktop_sidebar(store: AppStore) -> impl IntoElement {
                                 .text_color(on_surface_variant()),
                         )
                         .child(
-                            text(move || format!("{} 个", s_folder_count.folders.get().len()))
+                            text(move || format!("{} 个", s_folder_count.folders.with(|f| f.len())))
                                 .font_family(FONT_MONO_STACK)
                                 .tabular_nums()
                                 .text_size(px(11.5))
@@ -216,15 +216,16 @@ fn render_desktop_lyrics_column(store: AppStore) -> impl IntoElement {
                                 .text_color(primary()),
                         )
                         .child(when(
-                            move || s_has_src.lyrics.get().is_some(),
+                            move || s_has_src.lyrics.with(|l| l.is_some()),
                             move || {
                                 let sr = s_src.clone();
                                 cyber_badge(
                                     move || {
-                                        sr.lyrics
-                                            .get()
-                                            .map(|l| lyric_source_label(&l.source).to_owned())
-                                            .unwrap_or_default()
+                                        sr.lyrics.with(|l| {
+                                            l.as_ref()
+                                                .map(|x| lyric_source_label(&x.source).to_owned())
+                                                .unwrap_or_default()
+                                        })
                                     },
                                     CyberBadgeTone::Neutral,
                                 )

@@ -190,7 +190,7 @@ fn render_car_compact_card(store: AppStore) -> impl IntoElement {
         LyricsState::NotFound => "安全驾驶 · 点击切换右侧大字歌词视图".to_owned(),
         _ => String::new(),
     };
-    let s_has_sub = secondary_line.clone();
+    let s_has_sub = secondary_line;
 
     toggle()
         .pressed(move || s_open.ui.show_driving_lyrics.get())
@@ -239,7 +239,7 @@ fn render_car_compact_card(store: AppStore) -> impl IntoElement {
         .child(when(
             move || !s_has_sub().is_empty(),
             move || {
-                text(secondary_line.clone())
+                text(secondary_line)
                     .pr(px(22.0))
                     .text_size(px(14.0))
                     .text_color(on_surface_hud())
@@ -291,11 +291,9 @@ fn render_lyrics_not_found(store: AppStore, variant: LyricsVariant) -> impl Into
 
 fn render_lyrics_error(store: AppStore, is_preview: bool) -> impl IntoElement {
     let s_msg = store.clone();
-    let sub = (!is_preview).then(|| {
-        move || match s_msg.lyrics_state.get() {
-            LyricsState::Error(msg) => msg,
-            _ => String::new(),
-        }
+    let sub = (!is_preview).then_some(move || match s_msg.lyrics_state.get() {
+        LyricsState::Error(msg) => msg,
+        _ => String::new(),
     });
     status_box(is_preview, "获取歌词失败", sub, (!is_preview).then_some(store))
 }
@@ -321,7 +319,7 @@ fn render_lyrics_ready(store: AppStore, variant: LyricsVariant) -> impl IntoElem
         .flex_col().justify_between().gap_2().overflow_hidden()
         .child(
             when(
-                move || s_synced.lyrics.get().is_some_and(|l| l.synced),
+                move || s_synced.lyrics.with(|l| l.as_ref().is_some_and(|x| x.synced)),
                 move || render_synced_lyrics_body(s_sync_body.clone(), variant),
             )
             .otherwise(move || render_plain_lyrics(s_plain_body.clone(), variant)),
@@ -331,10 +329,16 @@ fn render_lyrics_ready(store: AppStore, variant: LyricsVariant) -> impl IntoElem
                 view()
                     .flex_row().items_center().justify_between().pt(px(6.0)).border_t_1().border_color(outline())
                     .child(
-                        text(move || match s_src.lyrics.get() {
-                            Some(l) if l.synced => format!("SRC // {}", lyric_source_label(&l.source)),
-                            Some(l) => format!("SRC // {} · 纯文本", lyric_source_label(&l.source)),
-                            None => String::new(),
+                        text(move || {
+                            s_src.lyrics.with(|lyrics| match lyrics.as_deref() {
+                                Some(l) if l.synced => {
+                                    format!("SRC // {}", lyric_source_label(&l.source))
+                                }
+                                Some(l) => {
+                                    format!("SRC // {} · 纯文本", lyric_source_label(&l.source))
+                                }
+                                None => String::new(),
+                            })
                         })
                         .font_family(FONT_MONO_STACK).tabular_nums().text_size(px(11.0)).text_color(on_surface_variant()),
                     )

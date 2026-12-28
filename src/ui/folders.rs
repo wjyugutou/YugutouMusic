@@ -73,7 +73,7 @@ pub(super) fn render_folder_list(store: AppStore) -> impl IntoElement {
 
     view().flex_col().gap(px(4.0)).child(
         when(
-            move || s_empty.folders.get().is_empty(),
+            move || s_empty.folders.with(|f| f.is_empty()),
             move || {
                 view()
                     .p_3()
@@ -259,7 +259,7 @@ pub(super) fn render_horizontal_folder_pills(store: AppStore, driving: bool) -> 
             .items_center()
             .gap(px(if driving { 12.0 } else { 8.0 }))
             .child(when(
-                move || s_empty.folders.get().is_empty(),
+                move || s_empty.folders.with(|f| f.is_empty()),
                 move || {
                     text("暂无收藏夹 · 点击右上角登录或导入")
                         .text_size(px(if driving { 16.0 } else { 13.0 }))
@@ -372,7 +372,7 @@ pub(super) fn render_mobile_folder_grid(
     let (s_empty, s_items, s_row) = (store.clone(), store.clone(), store);
 
     when(
-        move || s_empty.folders.get().is_empty(),
+        move || s_empty.folders.with(|f| f.is_empty()),
         move || {
             view()
                 .p_3().rounded(px(RADIUS_DEFAULT)).bg(bg_surface_card()).border_1().border_color(outline())

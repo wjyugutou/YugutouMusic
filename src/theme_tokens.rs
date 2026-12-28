@@ -396,7 +396,7 @@ pub fn eq_indicator(
     let running: std::rc::Rc<std::cell::RefCell<Vec<Animation>>> =
         std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     let running_eff = running.clone();
-    let bars_eff = bars.clone();
+    let bars_eff = bars;
 
     effect(move || {
         let playing = active_playing_fn();
@@ -430,7 +430,7 @@ pub fn eq_indicator(
     });
 
     let running_clean = running;
-    let bars_clean = bars.clone();
+    let bars_clean = bars;
     cleanup(move || {
         for anim in running_clean.borrow_mut().drain(..) {
             anim.stop();
@@ -535,7 +535,7 @@ pub fn hud_cover_frame(
                 move || !url_check().is_empty(),
                 move || {
                     let u = url_img.clone();
-                    image(move || u())
+                    image(u)
                         .w(px(size_pt))
                         .h(px(size_pt))
                         .object_fit(ResizeMode::Cover)
@@ -626,7 +626,7 @@ pub fn cover_art_reactive(
                 move || !url_check().is_empty(),
                 move || {
                     let u = url_img.clone();
-                    image(move || u())
+                    image(u)
                         .w(px(size_pt))
                         .h(px(size_pt))
                         .object_fit(ResizeMode::Cover)

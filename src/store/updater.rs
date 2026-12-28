@@ -451,9 +451,8 @@ impl AppStore {
         // packaged updater metadata fall back to opening the matched release URL.
         if cfg!(target_os = "android") {
             if cfg!(debug_assertions) {
-                let url = info.download_url;
                 let version = info.version;
-                let _ = open_url(url);
+                self.spawn_open_url(info.download_url);
                 self.status_message
                     .set(format!("已在浏览器打开 v{version} 安装包下载页"));
                 return;
@@ -468,9 +467,8 @@ impl AppStore {
             return;
         }
 
-        let url = info.download_url;
         let version = info.version;
-        let _ = open_url(url);
+        self.spawn_open_url(info.download_url);
         self.status_message
             .set(format!("已在浏览器打开 v{version} 安装包下载页"));
     }

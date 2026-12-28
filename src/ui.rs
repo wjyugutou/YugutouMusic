@@ -59,13 +59,13 @@ pub fn render_root(store: AppStore) -> impl IntoElement {
     let s_body = store.clone();
     let s_sheet_vis = store.clone();
     let s_sheet_body = store.clone();
-    let r_acct = resolved_layout.clone();
-    let r_body = resolved_layout.clone();
-    let r_sheet = resolved_layout.clone();
+    let r_acct = resolved_layout;
+    let r_body = resolved_layout;
+    let r_sheet = resolved_layout;
 
     let sheet_active = {
         let s = store.clone();
-        let r = resolved_layout.clone();
+        let r = resolved_layout;
         move || {
             !s.ui.show_account_panel.get()
                 && s.ui.show_mobile_sheet.get()
@@ -73,8 +73,8 @@ pub fn render_root(store: AppStore) -> impl IntoElement {
         }
     };
 
-    let sa_sc = sheet_active.clone();
-    let sa_op = sheet_active.clone();
+    let sa_sc = sheet_active;
+    let sa_op = sheet_active;
     let sa_pe = sheet_active;
 
     view()
@@ -106,15 +106,15 @@ pub fn render_root(store: AppStore) -> impl IntoElement {
                 .child(
                     when(move || s_acct.ui.show_account_panel.get(), {
                         let s = store.clone();
-                        let r = r_acct.clone();
-                        move || render_account_panel(s.clone(), r.clone())
+                        let r = r_acct;
+                        move || render_account_panel(s.clone(), r)
                     })
                     .otherwise(move || {
                         let s_car = s_body.clone();
                         let s_desk = s_body.clone();
                         let s_mob = s_body.clone();
-                        let r_car = r_body.clone();
-                        let r_desk = r_body.clone();
+                        let r_car = r_body;
+                        let r_desk = r_body;
                         when(
                             move || r_car() == ResolvedLayout::Car,
                             move || render_car_layout(s_car.clone()),
@@ -122,7 +122,7 @@ pub fn render_root(store: AppStore) -> impl IntoElement {
                         .otherwise(move || {
                             let s_d = s_desk.clone();
                             let s_m = s_mob.clone();
-                            let r_d = r_desk.clone();
+                            let r_d = r_desk;
                             when(
                                 move || r_d() == ResolvedLayout::Desktop,
                                 move || render_desktop_layout(s_d.clone()),

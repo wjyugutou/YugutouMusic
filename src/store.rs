@@ -254,6 +254,13 @@ impl AppStore {
         self.app_owner.run(|| spawn(future))
     }
 
+    pub(super) fn spawn_open_url(&self, url: impl Into<String>) {
+        let url = url.into();
+        self.spawn_store(async move {
+            let _ = open_url(url).await;
+        });
+    }
+
     pub fn persist(&self) {
         let state = AppConfig {
             session: self.session.get_untracked(),
@@ -308,7 +315,7 @@ impl AppStore {
     }
 
     pub fn open_releases_page(&self) {
-        let _ = open_url(RELEASES_URL);
+        self.spawn_open_url(RELEASES_URL);
         self.status_message
             .set("已打开 GitHub Releases 发布页".into());
     }
@@ -329,7 +336,9 @@ impl AppStore {
             ..Default::default()
         };
         if let Ok(json) = state.export_sync_json() {
-            let _ = set_clipboard_text(json);
+            self.spawn_store(async move {
+                let _ = set_clipboard_text(json).await;
+            });
             self.status_message
                 .set("已复制多端同步配置 JSON 到剪贴板（不含敏感 Cookie）".into());
         }

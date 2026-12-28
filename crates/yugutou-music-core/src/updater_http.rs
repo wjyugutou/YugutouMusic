@@ -10,16 +10,14 @@ const MAX_REDIRECTS: usize = 20;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
 const STALL_TIMEOUT: Duration = Duration::from_secs(60);
 
+type ProgressSink<'a> = &'a mut dyn FnMut(u64, &[u8], Option<u64>) -> Result<(), String>;
+
 /// Downloads an update resource using `reqwest` with `system-proxy` enabled.
 ///
 /// Matches `nsh_core::runtime::UpdaterTransport`: blocks the caller's thread,
 /// follows redirects manually while preserving `Range` and
 /// `Accept-Encoding: identity`, and streams raw bytes into `sink`.
-pub fn get(
-    url: &str,
-    from: u64,
-    sink: &mut dyn FnMut(u64, &[u8], Option<u64>) -> Result<(), String>,
-) -> Result<(), String> {
+pub fn get(url: &str, from: u64, sink: ProgressSink<'_>) -> Result<(), String> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_io()
         .enable_time()
@@ -29,11 +27,7 @@ pub fn get(
     runtime.block_on(fetch(url, from, sink))
 }
 
-async fn fetch(
-    url: &str,
-    from: u64,
-    sink: &mut dyn FnMut(u64, &[u8], Option<u64>) -> Result<(), String>,
-) -> Result<(), String> {
+async fn fetch(url: &str, from: u64, sink: ProgressSink<'_>) -> Result<(), String> {
     // Build per download so proxy changes in OS settings take effect on the next check.
     let client = Client::builder()
         .redirect(Policy::none())
