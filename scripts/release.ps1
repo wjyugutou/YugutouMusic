@@ -82,7 +82,7 @@ try {
     $newNshText = Replace-ExactlyOnce $newNshText '("build"\s*:\s*)\d+' "`${1}$newBuild" 'nsh.json build'
     $newRootCargoText = Replace-ExactlyOnce $rootCargoText '(?ms)(\[package\].*?^version\s*=\s*")[^"]+(")' "`${1}$ver`${2}" 'Cargo.toml [package].version'
     $newCoreCargoText = Replace-ExactlyOnce $coreCargoText '(?ms)(\[package\].*?^version\s*=\s*")[^"]+(")' "`${1}$ver`${2}" 'crates/yugutou-music-core/Cargo.toml [package].version'
-    $newLockText = Replace-ExactlyOnce $lockText '(?m)(^name\s*=\s*"YugutouMusic"\r?\nversion\s*=\s*")[^"]+(")' "`${1}$ver`${2}" 'Cargo.lock YugutouMusic version'
+    $newLockText = Replace-ExactlyOnce $lockText '(?m)(^name\s*=\s*"yugutou_music"\r?\nversion\s*=\s*")[^"]+(")' "`${1}$ver`${2}" 'Cargo.lock yugutou_music version'
     $newLockText = Replace-ExactlyOnce $newLockText '(?m)(^name\s*=\s*"yugutou-music-core"\r?\nversion\s*=\s*")[^"]+(")' "`${1}$ver`${2}" 'Cargo.lock yugutou-music-core version'
 
     $branch = [string](Invoke-Git -Arguments @('branch', '--show-current'))
@@ -92,7 +92,7 @@ try {
     Write-Host "  nsh.json                   version: $oldVersion -> $ver, build: $oldBuild -> $newBuild"
     Write-Host "  Cargo.toml                 version: -> $ver"
     Write-Host "  crates/yugutou-music-core/Cargo.toml version: -> $ver"
-    Write-Host "  Cargo.lock                 YugutouMusic & yugutou-music-core -> $ver"
+    Write-Host "  Cargo.lock                 yugutou_music & yugutou-music-core -> $ver"
     Write-Host "  Git commit                 chore: release $tag (on $branch)"
     Write-Host "  Git tag                    $tag$(($localTagExists -and $Retag) ? ' (retag)' : '')"
     Write-Host "  Push to origin             $($Push ? 'yes' : 'no')"
