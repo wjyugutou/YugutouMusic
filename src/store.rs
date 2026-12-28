@@ -136,12 +136,7 @@ pub struct AppStore {
 }
 
 impl AppStore {
-    pub fn init() -> Self {
-        let persisted = Storage::get_item(STORAGE_KEY)
-            .and_then(|raw| AppConfig::from_json(&raw).ok())
-            .unwrap_or_default();
-
-        let base_dir = data_dir().unwrap_or_else(|| PathBuf::from(".apm-cache"));
+    fn from_config(persisted: &AppConfig, base_dir: PathBuf) -> Self {
         let cache = AudioCache::new(base_dir.join("audio_cache"));
         let lyrics_service = LyricsService::new(LyricsCache::new(base_dir.join("lyrics_cache")));
         let cache_stats_val = cache.stats();
@@ -150,7 +145,7 @@ impl AppStore {
         let client = BiliClient::new(persisted.session.clone());
         let queue = PlayQueue::new(Vec::new(), persisted.play_mode);
 
-        let store = Self {
+        Self {
             ui: UiState::new(),
             session: signal(persisted.session.clone()),
             folders: signal(persisted.imported_folders.clone()),
@@ -200,7 +195,37 @@ impl AppStore {
             folder_load_generation: Rc::new(Cell::new(0)),
             auth_generation: Rc::new(Cell::new(0)),
             updater_generation: Rc::new(Cell::new(0)),
-        };
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_test_store(play_mode: PlayMode, f: impl FnOnce(AppStore)) {
+        static TEST_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let seq = TEST_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let base_dir = std::env::temp_dir().join(format!(
+            "yugutou-store-test-{}-{seq}",
+            std::process::id()
+        ));
+        let runtime = nsh_core::element::reactive::Runtime::default();
+        let _entered = runtime.enter();
+        let (_owner, store) = nsh_core::element::reactive::create_root(|| {
+            let cfg = AppConfig {
+                play_mode,
+                ..Default::default()
+            };
+            Self::from_config(&cfg, base_dir.clone())
+        });
+        f(store);
+        let _ = std::fs::remove_dir_all(base_dir);
+    }
+
+    pub fn init() -> Self {
+        let persisted = Storage::get_item(STORAGE_KEY)
+            .and_then(|raw| AppConfig::from_json(&raw).ok())
+            .unwrap_or_default();
+
+        let base_dir = data_dir().unwrap_or_else(|| PathBuf::from(".apm-cache"));
+        let store = Self::from_config(&persisted, base_dir);
 
         store.install_media_session_handlers();
 
@@ -371,5 +396,15 @@ mod tests {
             },
         );
         assert!(wbi_msg.contains("风控签名校验失败"));
+    }
+
+    #[test]
+    fn with_test_store_initializes_isolated_idle_store() {
+        AppStore::with_test_store(PlayMode::LoopAll, |store| {
+            assert_eq!(store.playback_phase.get_untracked(), PlaybackPhase::Idle);
+            assert_eq!(store.play_mode.get_untracked(), PlayMode::LoopAll);
+            assert!(!store.has_tracks.get_untracked());
+            assert!(store.queue.borrow().is_empty());
+        });
     }
 }

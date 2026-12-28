@@ -166,6 +166,10 @@ fn ui_hot_paths_forbid_sync_fs_hex_colors_and_collection_clones() {
                 !content.contains("input("),
                 "car driving HUD ({rel}) must remain free of text inputs"
             );
+            assert!(
+                !content.contains("Animation::") && !content.contains(".looped("),
+                "car driving HUD ({rel}) must forbid loop animations"
+            );
         }
     }
 }
@@ -182,7 +186,6 @@ fn file_size_ratchet_prevents_new_bloat_over_500_lines() {
         ("crates/yugutou-music-core/src/cache.rs", 650),
         ("src/store/playback.rs", 645),
         ("src/ui/tracks.rs", 590),
-        ("crates/yugutou-music-core/src/queue.rs", 554),
         ("crates/yugutou-music-core/src/lyrics.rs", 519),
         ("crates/yugutou-music-core/src/lrclib.rs", 507),
     ]);
