@@ -3,22 +3,6 @@
 version = 4
 
 [[package]]
-name = "YugutouMusic"
-version = "1.1.0"
-dependencies = [
- "apm-core",
- "env_logger",
- "nsh-base",
- "nsh-core",
- "nsh-platform-linux",
- "nsh-platform-macos",
- "nsh-platform-windows",
- "serde",
- "serde_json",
- "tokio",
-]
-
-[[package]]
 name = "adler2"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4501,6 +4485,22 @@ dependencies = [
  "quote",
  "syn 3.0.10",
  "synstructure",
+]
+
+[[package]]
+name = "yugutou_music"
+version = "1.1.0"
+dependencies = [
+ "apm-core",
+ "env_logger",
+ "nsh-base",
+ "nsh-core",
+ "nsh-platform-linux",
+ "nsh-platform-macos",
+ "nsh-platform-windows",
+ "serde",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]
