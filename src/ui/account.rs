@@ -146,7 +146,7 @@ pub(super) fn render_account_panel(
                     .child(
                         settings_card(
                             Icon::Devices,
-                            "三端显示模式（Windows / Android / 海豹06EV 车机）",
+                            "三端显示模式（Windows / Android / 车机模式）",
                             cyber_badge(
                                 move || layout_mode_tag(s_mode_badge.layout_mode.get()).into(),
                                 CyberBadgeTone::Primary,
@@ -179,7 +179,7 @@ pub(super) fn render_account_panel(
                                     s_m_car,
                                     DeviceLayout::Car,
                                     Icon::DirectionsCar,
-                                    "海豹06EV 车机模式",
+                                    "车机模式",
                                 )),
                         ),
                     )

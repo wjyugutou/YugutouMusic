@@ -10,7 +10,7 @@ test("verifies 3-device layouts and account settings without demo playlist or co
   // Cycle layout: Auto -> Car cockpit mode (BYD Seal 06 EV 12.8" DiLink 100)
   await app.press("视图:自动适配");
   const carTexts = app.texts().join("\n");
-  expect(carTexts).toContain("海豹06EV 车机");
+  expect(carTexts).toContain("车机模式");
   expect(carTexts).toContain("正在驾驶播放");
 
   // Toggle right large-type car lyrics view via the left compact lyrics card

@@ -193,7 +193,7 @@ impl ResolvedLayout {
                 top_bar_gap: 12.0,
                 top_bar_left_gap: 12.0,
                 brand_logo_size: 40.0,
-                brand_title: "海豹06EV 车机",
+                brand_title: "车机模式",
                 brand_title_size: 19.0,
                 mode_btn_px: 16.0,
                 mode_btn_py: 12.0,
@@ -292,7 +292,7 @@ mod tests {
         assert_eq!(desk.row_min_height, 48.0);
         assert_eq!(mob.row_min_height, 56.0);
         assert_eq!(car.row_min_height, 76.0);
-        assert_eq!(car.brand_title, "海豹06EV 车机");
+        assert_eq!(car.brand_title, "车机模式");
         assert_eq!(desk.brand_title, "鱼骨头播放器");
     }
 }

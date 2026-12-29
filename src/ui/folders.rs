@@ -249,9 +249,7 @@ pub(super) fn render_folder_list(store: AppStore) -> impl IntoElement {
 }
 
 pub(super) fn render_horizontal_folder_pills(store: AppStore, driving: bool) -> impl IntoElement {
-    let s_list = store.clone();
-    let s_each = store.clone();
-    let s_empty = store;
+    let (s_list, s_each, s_empty) = (store.clone(), store.clone(), store);
 
     scroll().horizontal().child(
         view()
@@ -263,106 +261,101 @@ pub(super) fn render_horizontal_folder_pills(store: AppStore, driving: bool) -> 
                 move || {
                     text("暂无收藏夹 · 点击右上角登录或导入")
                         .text_size(px(if driving { 16.0 } else { 13.0 }))
-                        .text_color(if driving {
-                            on_surface_hud()
-                        } else {
-                            on_surface_variant()
-                        })
+                        .text_color(if driving { on_surface_hud() } else { on_surface_variant() })
                 },
             ))
             .child(each(
                 move || s_list.folders.get(),
                 |f: &FavFolder| f.id,
                 move |folder_sig, _| {
-                    let s_sel = s_each.clone();
-                    let s_hov_bg = s_each.clone();
-                    let s_hov_brd = s_each.clone();
-                    let s_brd = s_each.clone();
-                    let s_txt = s_each.clone();
-                    let s_ico = s_each.clone();
-                    let s_click = s_each.clone();
-
-                    button()
-                        .accessibility_label("选择收藏夹")
-                        .flex_row()
-                        .items_center()
-                        .gap(px(if driving { 10.0 } else { 6.0 }))
-                        .px(px(if driving { 22.0 } else { 16.0 }))
-                        .py(px(if driving { 14.0 } else { 8.0 }))
-                        .flex_shrink_0()
-                        .rounded(px(RADIUS_FULL))
-                        .border_1()
-                        .border_color(move || {
-                            if s_brd.selected_folder_id.get() == Some(folder_sig.get().id) {
-                                primary()
-                            } else {
-                                outline_bright()
-                            }
-                        })
-                        .bg(move || {
-                            if s_sel.selected_folder_id.get() == Some(folder_sig.get().id) {
-                                primary()
-                            } else {
-                                bg_surface_card()
-                            }
-                        })
-                        .cursor_pointer()
-                        .transition_all()
-                        .duration(move || effective_duration(MOTION_STATE_MS))
-                        .ease_out()
-                        .hover(|s| {
-                            s.bg(move || {
-                                if s_hov_bg.selected_folder_id.get() == Some(folder_sig.get().id) {
-                                    primary_hover()
-                                } else {
-                                    bg_surface_card_hover()
-                                }
-                            })
-                            .border_color(move || {
-                                if s_hov_brd.selected_folder_id.get() == Some(folder_sig.get().id) {
-                                    primary_hover()
-                                } else {
-                                    primary()
-                                }
-                            })
-                        })
-                        .active(|s| s.scale(0.96))
-                        .on_press(move || s_click.select_folder(folder_sig.get_untracked().id))
-                        .child(icon_reactive(
-                            || Icon::LibraryMusic,
-                            if driving { 20.0 } else { 15.0 },
-                            move || {
-                                if s_ico.selected_folder_id.get() == Some(folder_sig.get().id) {
-                                    on_primary_hsla()
-                                } else if driving {
-                                    on_surface_hud_hsla()
-                                } else {
-                                    on_surface_variant_hsla()
-                                }
-                            },
-                        ))
-                        .child(
-                            text(move || {
-                                let f = folder_sig.get();
-                                format!("{} · {}", f.title, f.media_count)
-                            })
-                            .font_family(FONT_MONO_STACK)
-                            .tabular_nums()
-                            .text_size(px(if driving { 17.0 } else { 13.0 }))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(move || {
-                                if s_txt.selected_folder_id.get() == Some(folder_sig.get().id) {
-                                    on_primary()
-                                } else if driving {
-                                    on_surface_hud()
-                                } else {
-                                    on_surface()
-                                }
-                            }),
-                        )
+                    if driving {
+                        render_car_folder_pill(s_each.clone(), folder_sig).into_element()
+                    } else {
+                        render_mobile_folder_pill(s_each.clone(), folder_sig).into_element()
+                    }
                 },
             )),
     )
+}
+
+fn render_car_folder_pill(store: AppStore, folder_sig: ReadSignal<FavFolder>) -> impl IntoElement {
+    let (s_sel, s_brd, s_hov_bg, s_hov_brd, s_ico, s_txt, s_clk, s_del_bg, s_del_ico, s_del) = (
+        store.clone(), store.clone(), store.clone(), store.clone(), store.clone(),
+        store.clone(), store.clone(), store.clone(), store.clone(), store,
+    );
+    let is_sel = move |st: &AppStore| st.selected_folder_id.get() == Some(folder_sig.get().id);
+
+    view()
+        .flex_row().items_center().flex_shrink_0().rounded(px(RADIUS_FULL)).border_1().overflow_hidden()
+        .border_color(move || if is_sel(&s_brd) { primary() } else { outline_bright() })
+        .bg(move || if is_sel(&s_sel) { primary() } else { bg_surface_card() })
+        .transition_all().duration(move || effective_duration(MOTION_STATE_MS)).ease_out()
+        .hover(move |s| {
+            s.bg(move || if is_sel(&s_hov_bg) { primary_hover() } else { bg_surface_card_hover() })
+                .border_color(move || if is_sel(&s_hov_brd) { primary_hover() } else { primary() })
+        })
+        .child(
+            button()
+                .accessibility_label("选择收藏夹")
+                .flex_row().items_center().gap(px(10.0)).pl(px(18.0)).pr(px(10.0)).py(px(12.0))
+                .cursor_pointer().active(|s| s.opacity(0.8))
+                .on_press(move || s_clk.select_folder(folder_sig.get_untracked().id))
+                .child(icon_reactive(
+                    || Icon::LibraryMusic, 20.0,
+                    move || if is_sel(&s_ico) { on_primary_hsla() } else { on_surface_hud_hsla() },
+                ))
+                .child(
+                    text(move || { let f = folder_sig.get(); format!("{} · {}", f.title, f.media_count) })
+                        .font_family(FONT_MONO_STACK).tabular_nums().text_size(px(17.0)).font_weight(FontWeight::SEMIBOLD)
+                        .text_color(move || if is_sel(&s_txt) { on_primary() } else { on_surface_hud() }),
+                ),
+        )
+        .child(
+            button()
+                .accessibility_label("移除收藏夹")
+                .w(px(34.0)).h(px(34.0)).mr(px(8.0)).flex_shrink_0().rounded_full()
+                .border_1().border_color(AdaptiveColor::TRANSPARENT)
+                .bg(move || if is_sel(&s_del_bg) { on_primary().opacity(0.14) } else { outline().opacity(0.35) })
+                .items_center().justify_center().cursor_pointer()
+                .transition_all().duration(move || effective_duration(MOTION_STATE_MS)).ease_out()
+                .hover(|s| s.bg(error_hover_bg()).border_color(error_color().opacity(0.5)))
+                .active(|s| s.scale(0.92).bg(error_hover_bg()).border_color(error_color().opacity(0.6)))
+                .on_press(move || s_del.remove_folder(folder_sig.get_untracked().id))
+                .child(icon_reactive(
+                    || Icon::Close, 18.0,
+                    move || if is_sel(&s_del_ico) { on_primary_hsla() } else { on_surface_hud_hsla() },
+                )),
+        )
+}
+
+fn render_mobile_folder_pill(store: AppStore, folder_sig: ReadSignal<FavFolder>) -> impl IntoElement {
+    let (s_sel, s_brd, s_hov_bg, s_hov_brd, s_ico, s_txt, s_clk) = (
+        store.clone(), store.clone(), store.clone(), store.clone(), store.clone(), store.clone(), store,
+    );
+    let is_sel = move |st: &AppStore| st.selected_folder_id.get() == Some(folder_sig.get().id);
+
+    button()
+        .accessibility_label("选择收藏夹")
+        .flex_row().items_center().gap(px(6.0)).px(px(16.0)).py(px(8.0)).flex_shrink_0()
+        .rounded(px(RADIUS_FULL)).border_1()
+        .border_color(move || if is_sel(&s_brd) { primary() } else { outline_bright() })
+        .bg(move || if is_sel(&s_sel) { primary() } else { bg_surface_card() })
+        .cursor_pointer().transition_all().duration(move || effective_duration(MOTION_STATE_MS)).ease_out()
+        .hover(move |s| {
+            s.bg(move || if is_sel(&s_hov_bg) { primary_hover() } else { bg_surface_card_hover() })
+                .border_color(move || if is_sel(&s_hov_brd) { primary_hover() } else { primary() })
+        })
+        .active(|s| s.scale(0.96))
+        .on_press(move || s_clk.select_folder(folder_sig.get_untracked().id))
+        .child(icon_reactive(
+            || Icon::LibraryMusic, 15.0,
+            move || if is_sel(&s_ico) { on_primary_hsla() } else { on_surface_variant_hsla() },
+        ))
+        .child(
+            text(move || { let f = folder_sig.get(); format!("{} · {}", f.title, f.media_count) })
+                .font_family(FONT_MONO_STACK).tabular_nums().text_size(px(13.0)).font_weight(FontWeight::SEMIBOLD)
+                .text_color(move || if is_sel(&s_txt) { on_primary() } else { on_surface() }),
+        )
 }
 
 pub(super) fn render_mobile_folder_grid(

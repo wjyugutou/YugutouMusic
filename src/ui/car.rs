@@ -1,13 +1,13 @@
 //! BYD Seal 06EV 12.8" DiLink 100 car driving HUD:
-//! 38% / 62% split, persistent 1–2 line lyrics, ≥46px/62px anti-mistouch controls,
-//! explicit 32px bottom safe area, zero loop animations, zero text inputs.
+//! 38% / 62% split, persistent 1–2 line lyrics, ≥42px/56px anti-mistouch controls,
+//! relies on root `p_safe_area()` (no double bottom inset), zero loop animations, zero text inputs.
 
 use nsh_base::{button, toolbar};
 use nsh_core::prelude::*;
 
 use crate::format::{format_duration, play_mode_label};
 use crate::icons::{Icon, icon, icon_reactive};
-use crate::layout::{CAR_BOTTOM_SAFE_AREA, ResolvedLayout};
+use crate::layout::ResolvedLayout;
 use crate::store::AppStore;
 use crate::theme_tokens::{
     CHAMFER_LG, CHAMFER_SM, FONT_MONO_STACK, HudBadgeCorner, MOTION_STATE_MS, RADIUS_DEFAULT,
@@ -38,7 +38,7 @@ pub(super) fn render_car_layout(store: AppStore) -> impl IntoElement {
 
     view()
         .flex_1().flex_row().overflow_hidden().bg(bg_surface())
-        .px(px(24.0)).pt(px(18.0)).pb_safe_area_plus(px(CAR_BOTTOM_SAFE_AREA)).gap(px(20.0))
+        .px(px(20.0)).py(px(14.0)).gap(px(18.0))
         .child(render_car_hud_panel(store.clone()))
         .child(render_car_right_panel(store))
 }
@@ -46,7 +46,7 @@ pub(super) fn render_car_layout(store: AppStore) -> impl IntoElement {
 fn render_car_hud_panel(store: AppStore) -> impl IntoElement {
     view()
         .flex_grow(38.0).basis(px(0.0)).flex_col().justify_between().overflow_hidden()
-        .px(px(22.0)).pt(px(18.0)).pb(px(CAR_BOTTOM_SAFE_AREA)).gap(px(10.0))
+        .px(px(20.0)).py(px(14.0)).gap(px(8.0))
         .rounded(px(RADIUS_DEFAULT)).bg(bg_surface_panel()).border_1().border_color(outline_bright())
         .child(
             view().flex_row().items_center().justify_between()
@@ -64,27 +64,27 @@ fn render_hud_track_stage(store: AppStore) -> impl IntoElement {
     let (s_cover, s_qual, s_title, s_artist) = (store.clone(), store.clone(), store.clone(), store);
 
     view()
-        .w_full().flex_col().items_center().gap(px(10.0))
+        .w_full().flex_col().items_center().gap(px(6.0))
         .child(hud_cover_frame(
             move || s_cover.current_track().map(|t| t.cover.clone()).unwrap_or_default(),
-            156.0,
+            108.0,
             RADIUS_SM,
             outline_bright(),
             Some((HudBadgeCorner::TopRight, Box::new(move || s_qual.quality_label.get()))),
             false,
         ))
         .child(
-            view().w_full().flex_col().items_center().gap(px(4.0)).overflow_hidden()
+            view().w_full().flex_col().items_center().gap(px(2.0)).overflow_hidden()
                 .child(
                     text(move || {
                         let clean = s_title.clean_titles.get();
                         s_title.current_track().map(|t| t.display_title(clean).to_owned()).unwrap_or_else(|| "尚未开始播放".into())
                     })
-                    .max_w_full().text_size(px(26.0)).font_weight(FontWeight::BOLD).text_color(on_surface()).truncate(),
+                    .max_w_full().text_size(px(22.0)).font_weight(FontWeight::BOLD).text_color(on_surface()).truncate(),
                 )
                 .child(
                     text(move || s_artist.current_track().map(|t| t.artist.clone()).unwrap_or_else(|| "点击右侧歌单开始播放".into()))
-                        .max_w_full().text_size(px(16.0)).text_color(on_surface_hud()).truncate(),
+                        .max_w_full().text_size(px(14.5)).text_color(on_surface_hud()).truncate(),
                 ),
         )
 }
@@ -137,7 +137,7 @@ fn car_aux_button<C: IntoElement>(
     button()
         .accessibility_label(a11y_label)
         .when(min_w_pt > 0.0, |b| b.min_w(px(min_w_pt)))
-        .h(px(46.0)).px(px(px_pt)).flex_row().items_center().justify_center()
+        .h(px(42.0)).px(px(px_pt)).flex_row().items_center().justify_center()
         .rounded(px(RADIUS_DEFAULT)).bg(bg_surface_card()).border_1().border_color(outline_bright())
         .cursor_pointer().transition_all().duration(move || effective_duration(MOTION_STATE_MS)).ease_out()
         .hover(|s| s.bg(bg_surface_card_hover()).border_color(primary()))
@@ -150,19 +150,19 @@ fn render_hud_progress_block(store: AppStore) -> impl IntoElement {
     let (s_pos, s_dur) = (store.clone(), store.clone());
 
     view()
-        .w_full().flex_col().gap(px(4.0))
+        .w_full().flex_col().gap(px(2.0))
         .child(cyber_progress_slider(store, ProgressSliderVariant::CarHud))
         .child(
             view().flex_row().items_center().justify_between()
                 .child(
                     text(move || format_duration(s_pos.effective_position_secs()))
                         .font_family(FONT_MONO_STACK).tabular_nums()
-                        .text_size(px(15.0)).font_weight(FontWeight::SEMIBOLD).text_color(primary()),
+                        .text_size(px(14.0)).font_weight(FontWeight::SEMIBOLD).text_color(primary()),
                 )
                 .child(
                     text(move || format_duration(s_dur.duration_secs.get()))
                         .font_family(FONT_MONO_STACK).tabular_nums()
-                        .text_size(px(15.0)).font_weight(FontWeight::SEMIBOLD).text_color(on_surface_hud()),
+                        .text_size(px(14.0)).font_weight(FontWeight::SEMIBOLD).text_color(on_surface_hud()),
                 ),
         )
 }
@@ -173,7 +173,7 @@ fn render_hud_transport_toolbar(store: AppStore) -> impl IntoElement {
 
     toolbar()
         .accessibility_label("驾驶播控")
-        .w_full().items_center().gap(px(12.0)).pb(px(8.0))
+        .w_full().items_center().gap(px(12.0))
         .child(car_skip_button("上一首", Icon::SkipPrevious, move || s_prev.prev_track()))
         .child(
             view()
@@ -183,7 +183,7 @@ fn render_hud_transport_toolbar(store: AppStore) -> impl IntoElement {
                 .child(
                     button()
                         .accessibility_label("播放或暂停")
-                        .w_full().h(px(62.0)).flex_row().items_center().justify_center().gap(px(10.0))
+                        .w_full().h(px(56.0)).flex_row().items_center().justify_center().gap(px(10.0))
                         .clip_path(CHAMFER_LG).bg(primary()).cursor_pointer()
                         .transition_all().duration(move || effective_duration(MOTION_STATE_MS)).ease_out()
                         .hover(|s| s.bg(primary_hover()))
@@ -191,7 +191,7 @@ fn render_hud_transport_toolbar(store: AppStore) -> impl IntoElement {
                         .on_press(move || s_play.toggle_play_pause())
                         .child(icon_reactive(
                             move || if s_play_ico.is_playing.get() { Icon::Pause } else { Icon::PlayArrow },
-                            34.0,
+                            30.0,
                             on_primary_hsla,
                         ))
                         .child(
@@ -204,7 +204,7 @@ fn render_hud_transport_toolbar(store: AppStore) -> impl IntoElement {
                                     "播放"
                                 }
                             })
-                            .text_size(px(20.0)).font_weight(FontWeight::BOLD).text_color(on_primary()),
+                            .text_size(px(19.0)).font_weight(FontWeight::BOLD).text_color(on_primary()),
                         ),
                 ),
         )
@@ -218,14 +218,14 @@ fn car_skip_button(
 ) -> impl IntoElement {
     button()
         .accessibility_label(a11y_label)
-        .w(px(76.0)).h(px(62.0)).clip_path(CHAMFER_SM)
+        .w(px(72.0)).h(px(56.0)).clip_path(CHAMFER_SM)
         .bg(bg_surface_card()).border_1().border_color(outline_bright())
         .items_center().justify_center().cursor_pointer()
         .transition_all().duration(move || effective_duration(MOTION_STATE_MS)).ease_out()
         .hover(|s| s.bg(bg_surface_card_hover()).border_color(primary()))
         .active(|s| s.scale(0.95).border_color(primary()).shadow(glow_press_ring()))
         .on_press(on_click)
-        .child(icon(ico, 32.0, on_surface_hsla()))
+        .child(icon(ico, 30.0, on_surface_hsla()))
 }
 
 fn render_car_right_panel(store: AppStore) -> impl IntoElement {
@@ -238,8 +238,8 @@ fn render_car_right_panel(store: AppStore) -> impl IntoElement {
         .basis(px(0.0))
         .flex_col()
         .overflow_hidden()
-        .p(px(20.0))
-        .gap(px(14.0))
+        .p(px(18.0))
+        .gap(px(12.0))
         .rounded(px(RADIUS_DEFAULT))
         .bg(bg_surface_panel())
         .border_1()
@@ -254,8 +254,8 @@ fn render_car_right_panel(store: AppStore) -> impl IntoElement {
                     .flex_1()
                     .flex_col()
                     .overflow_hidden()
-                    .gap(px(14.0))
-                    .child(render_horizontal_folder_pills(s_list.clone(), true))
+                    .gap(px(12.0))
+                    .child(view().flex_shrink_0().child(render_horizontal_folder_pills(s_list.clone(), true)))
                     .child(scroll().flex_1().child(render_track_list(s_list.clone(), ResolvedLayout::Car)))
             }),
         )
