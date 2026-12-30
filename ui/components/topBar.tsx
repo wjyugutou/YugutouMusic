@@ -6,6 +6,7 @@ import { BrandLogo, VectorIcon } from "../theme/icons";
 import {
   getLayoutMetrics,
   layoutModeLabel,
+  surfaceSafeArea,
   type EffectiveLayout,
 } from "../theme/layout";
 import { palette, RADIUS_DEFAULT, RADIUS_SM, stateTransition } from "../theme/tokens";
@@ -30,6 +31,7 @@ export function TopBar(props: TopBarProps) {
   const isDesktopLayout = () => effLayout() === "Desktop";
   const isMobileLayout = () => effLayout() === "Mobile";
   const showSettings = () => props.store.ui.showAccountPanel();
+  const insets = () => surfaceSafeArea();
 
   const isMaximized = () => {
     if (!isDesktopHost) return false;
@@ -40,9 +42,11 @@ export function TopBar(props: TopBarProps) {
     <View
       desktop={isDesktopHost ? { windowDrag: true } : undefined}
       style={{
-        height: metrics().topBarHeight,
-        paddingHorizontal: metrics().topBarPx,
-        paddingVertical: metrics().topBarPy,
+        height: metrics().topBarHeight + insets().top,
+        paddingTop: metrics().topBarPy + insets().top,
+        paddingBottom: metrics().topBarPy,
+        paddingLeft: metrics().topBarPx + insets().left,
+        paddingRight: metrics().topBarPx + insets().right,
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "space-between",

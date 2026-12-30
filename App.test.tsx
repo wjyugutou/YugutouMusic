@@ -61,3 +61,30 @@ test("verifies 3-device layouts and account settings without demo playlist or co
   await app.press("label:返回播放器");
   expect(app.texts().join("\n")).toContain("鱼骨头播放器");
 });
+
+test("mobile layout respects top and bottom safe area insets on Android", async () => {
+  const app = await open(".", {
+    platform: "android",
+    width: 390,
+    height: 844,
+    safeArea: { top: 44, bottom: 24, left: 0, right: 0 },
+  });
+
+  const searchBox = app.layout("label:搜索曲目");
+  const settingsBtnBox = app.layout("label:登录/设置");
+  const miniPlayBox = app.layout("label:播放");
+  expect(searchBox).not.toBeNull();
+  expect(settingsBtnBox).not.toBeNull();
+  expect(miniPlayBox).not.toBeNull();
+  expect(searchBox!.y).toBeGreaterThanOrEqual(44);
+  expect(settingsBtnBox!.y).toBeGreaterThanOrEqual(44);
+  expect(miniPlayBox!.y + miniPlayBox!.height).toBeLessThanOrEqual(844 - 24);
+
+  await app.press("label:登录/设置");
+  const settingsTitleBox = app.layout("系统设置与更新");
+  const backBtnBox = app.layout("label:返回播放器");
+  expect(settingsTitleBox).not.toBeNull();
+  expect(backBtnBox).not.toBeNull();
+  expect(settingsTitleBox!.y).toBeGreaterThanOrEqual(44);
+  expect(backBtnBox!.y).toBeGreaterThanOrEqual(44);
+});

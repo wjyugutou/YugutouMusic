@@ -1,4 +1,15 @@
+import { platform, safeArea, type Edges } from "nsh";
 import { RADIUS_DEFAULT, RADIUS_SM } from "./tokens";
+
+const ZERO_EDGES: Edges = { top: 0, right: 0, bottom: 0, left: 0 };
+
+/**
+ * Returns system safe-area insets (status bar, notch, gesture bar) on mobile/car devices
+ * and zero on desktop frameless windows.
+ */
+export function surfaceSafeArea(): Edges {
+  return platform.desktop ? ZERO_EDGES : safeArea();
+}
 
 export const DEFAULT_WINDOW_WIDTH = 1280;
 export const DEFAULT_WINDOW_HEIGHT = 800;

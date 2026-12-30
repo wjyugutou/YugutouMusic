@@ -35,6 +35,7 @@ export interface UpdateAvailableInfo {
 }
 
 export interface UpdateDownloadProgress {
+  readonly info: UpdateAvailableInfo;
   readonly kind: UpdateKind;
   readonly version: string;
   readonly build: number | null;
@@ -294,6 +295,7 @@ export class UpdaterController {
     this.store.updaterPhase.set({
       kind: "downloading",
       progress: {
+        info,
         kind: info.kind,
         version: info.version,
         build: info.build,
@@ -324,6 +326,7 @@ export class UpdaterController {
       this.store.updaterPhase.set({
         kind: "downloading",
         progress: {
+          info,
           kind: info.kind,
           version: info.version,
           build: info.build,
@@ -363,10 +366,15 @@ export class UpdaterController {
   }
 
   cancelDownload(): void {
+    const phase = untracked(() => this.store.updaterPhase());
     this.updaterGeneration += 1;
     this.downloadAbort?.abort();
     this.downloadAbort = null;
-    this.store.updaterPhase.set({ kind: "idle" });
+    if (phase.kind === "downloading") {
+      this.store.updaterPhase.set({ kind: "available", info: phase.progress.info });
+    } else {
+      this.store.updaterPhase.set({ kind: "idle" });
+    }
     this.store.statusMessage.set("已取消更新下载");
   }
 
@@ -397,6 +405,15 @@ export class UpdaterController {
         }
       } catch (err) {
         if (this.updaterGeneration !== gen) return;
+        const code =
+          typeof err === "object" && err !== null && "code" in err
+            ? String((err as { code?: unknown }).code)
+            : "";
+        if (code === "ERR_NSH_UPDATE_PERMISSION_REQUIRED") {
+          this.store.updaterPhase.set({ kind: "readyToInstall", info });
+          this.store.statusMessage.set("请在系统设置中允许安装未知来源应用后，再次点击立即安装");
+          return;
+        }
         const msg = errorMessage(err);
         this.store.updaterPhase.set({ kind: "error", message: `安装更新失败：${msg}` });
         this.store.statusMessage.set(`安装更新失败：${msg}`);

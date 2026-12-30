@@ -7,6 +7,7 @@ import { VectorIcon } from "../theme/icons";
 import {
   getLayoutMetrics,
   layoutModeLabel,
+  surfaceSafeArea,
   type EffectiveLayout,
   type LayoutMode,
 } from "../theme/layout";
@@ -40,11 +41,18 @@ const LAYOUT_MODES: readonly LayoutMode[] = ["Auto", "Desktop", "Mobile", "Car"]
 export function AccountPanel(props: AccountPanelProps) {
   const p = () => palette();
   const metrics = () => getLayoutMetrics(props.layout());
+  const insets = () => surfaceSafeArea();
 
   return (
     <Scroll
       style={{ flex: 1, backgroundColor: p().surface }}
-      contentStyle={{ padding: metrics().settingsPadding, gap: 16, paddingBottom: 36 }}
+      contentStyle={{
+        paddingTop: metrics().settingsPadding,
+        paddingLeft: metrics().settingsPadding + insets().left,
+        paddingRight: metrics().settingsPadding + insets().right,
+        paddingBottom: 36 + insets().bottom,
+        gap: 16,
+      }}
     >
       {/* Page Title */}
       <View

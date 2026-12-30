@@ -3,6 +3,7 @@ import { windowState } from "nsh/desktop";
 import { ChamferButton, drawChamferPolygon } from "../components/primitives";
 import type { AppStore } from "../store";
 import { VectorIcon, type IconName } from "../theme/icons";
+import { surfaceSafeArea } from "../theme/layout";
 import { CHAMFER_SM, palette, RADIUS_DEFAULT, RADIUS_SM, stateTransition } from "../theme/tokens";
 
 export interface MobileSettingsHeaderProps {
@@ -17,13 +18,16 @@ export function MobileSettingsHeader(props: MobileSettingsHeaderProps) {
   const p = () => palette();
   const isDesktopHost = platform.desktop;
   const isMaximized = () => (isDesktopHost ? windowState()?.mode === "maximized" : false);
+  const insets = () => surfaceSafeArea();
 
   return (
     <View
       desktop={isDesktopHost ? { windowDrag: true } : undefined}
       style={{
-        paddingHorizontal: 16,
-        paddingVertical: 10,
+        paddingTop: 10 + insets().top,
+        paddingBottom: 10,
+        paddingLeft: 16 + insets().left,
+        paddingRight: 16 + insets().right,
         backgroundColor: p().surfacePanel,
         borderBottomWidth: 1,
         borderBottomColor: p().outline,

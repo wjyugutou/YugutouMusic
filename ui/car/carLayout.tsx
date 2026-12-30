@@ -5,7 +5,7 @@ import { ChamferButton, HudCoverFrame } from "../components/primitives";
 import { TracksPanel } from "../components/tracks";
 import { formatDuration, playModeLabel, trackDisplayTitle } from "../theme/format";
 import { VectorIcon } from "../theme/icons";
-import { CAR_BOTTOM_SAFE_AREA } from "../theme/layout";
+import { CAR_BOTTOM_SAFE_AREA, surfaceSafeArea } from "../theme/layout";
 import {
   hudTransition,
   palette,
@@ -34,6 +34,7 @@ export function CarLayout(props: CarLayoutProps) {
   const isShuffle = () => props.store.playMode() === "Shuffle";
   const isRepeatActive = () =>
     props.store.playMode() === "LoopAll" || props.store.playMode() === "LoopOne";
+  const insets = () => surfaceSafeArea();
 
   const lyricPreview = () => {
     const doc = props.store.lyrics();
@@ -62,7 +63,9 @@ export function CarLayout(props: CarLayoutProps) {
         flex: 1,
         flexDirection: "row",
         backgroundColor: p().surface,
-        paddingBottom: CAR_BOTTOM_SAFE_AREA,
+        paddingLeft: insets().left,
+        paddingRight: insets().right,
+        paddingBottom: CAR_BOTTOM_SAFE_AREA + insets().bottom,
       }}
     >
       {/* Left 38%: Centered Driving Now-Playing HUD Deck */}

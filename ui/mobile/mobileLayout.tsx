@@ -7,7 +7,7 @@ import { ChamferButton, HudCoverFrame } from "../components/primitives";
 import { TracksPanel } from "../components/tracks";
 import { formatDuration, playModeLabel, trackDisplayTitle } from "../theme/format";
 import { playModeIcon, VectorIcon } from "../theme/icons";
-import { MOBILE_MINI_BOTTOM_MARGIN } from "../theme/layout";
+import { MOBILE_MINI_BOTTOM_MARGIN, surfaceSafeArea } from "../theme/layout";
 import {
   hudTransition,
   palette,
@@ -32,6 +32,7 @@ export function MobileLayout(props: MobileLayoutProps) {
   const track = () => props.store.currentTrack();
   const duration = () => Math.max(1, props.store.durationSecs());
   const pos = () => props.store.playback.effectivePositionSecs();
+  const insets = () => surfaceSafeArea();
 
   return (
     <View style={{ flex: 1, backgroundColor: p().surface }}>
@@ -40,7 +41,8 @@ export function MobileLayout(props: MobileLayoutProps) {
         style={{
           flexDirection: "row",
           alignItems: "center",
-          paddingHorizontal: 10,
+          paddingLeft: 10 + insets().left,
+          paddingRight: 10 + insets().right,
           paddingVertical: 8,
           gap: 8,
           backgroundColor: p().surfacePanel,
@@ -100,9 +102,10 @@ export function MobileLayout(props: MobileLayoutProps) {
       {/* Floating Mini-Player Bar with bottom edge progress */}
       <View
         style={{
-          paddingHorizontal: 12,
+          paddingLeft: 12 + insets().left,
+          paddingRight: 12 + insets().right,
           paddingTop: 6,
-          paddingBottom: MOBILE_MINI_BOTTOM_MARGIN,
+          paddingBottom: MOBILE_MINI_BOTTOM_MARGIN + insets().bottom,
           backgroundColor: p().surface,
           flexShrink: 0,
         }}
@@ -203,6 +206,9 @@ export function MobileLayout(props: MobileLayoutProps) {
           backgroundColor: p().drawerGlass,
           borderRightWidth: 1,
           borderRightColor: p().outlineBright,
+          paddingTop: insets().top,
+          paddingBottom: insets().bottom,
+          paddingLeft: insets().left,
         }}
       >
         <FoldersPanel
@@ -228,7 +234,10 @@ export function MobileLayout(props: MobileLayoutProps) {
           backgroundColor: p().surface,
           borderTopWidth: 1,
           borderTopColor: p().primary,
-          padding: 18,
+          paddingTop: 18,
+          paddingLeft: 18 + insets().left,
+          paddingRight: 18 + insets().right,
+          paddingBottom: 18 + insets().bottom,
           gap: 14,
         }}
       >

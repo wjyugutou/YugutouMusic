@@ -6,7 +6,7 @@ import type { AppStore } from "../store";
 import { qrPhaseMatrix, qrPhaseMessage, qrPhaseSession } from "../store/auth";
 import { formatBytes } from "../theme/format";
 import type { IconName } from "../theme/icons";
-import { layoutModeLabel, type EffectiveLayout, type LayoutMode } from "../theme/layout";
+import { layoutModeLabel, surfaceSafeArea, type EffectiveLayout, type LayoutMode } from "../theme/layout";
 import { CHAMFER_MD, palette, RADIUS_SM, themeModeLabel, type ThemeMode } from "../theme/tokens";
 import {
   MobileOptionChip,
@@ -50,6 +50,7 @@ function mobileLayoutTag(mode: LayoutMode, effective: EffectiveLayout): string {
 export function MobileSettingsPanel(props: MobileSettingsPanelProps) {
   const p = () => palette();
   const innerCardBg = () => (p().scheme === "light" ? p().surface : p().surfaceCard);
+  const insets = () => surfaceSafeArea();
 
   return (
     <View style={{ flex: 1, backgroundColor: p().surface }}>
@@ -57,7 +58,13 @@ export function MobileSettingsPanel(props: MobileSettingsPanelProps) {
 
       <Scroll
         style={{ flex: 1, backgroundColor: p().surface }}
-        contentStyle={{ padding: 16, gap: 14, paddingBottom: 32 }}
+        contentStyle={{
+          paddingTop: 16,
+          paddingLeft: 16 + insets().left,
+          paddingRight: 16 + insets().right,
+          paddingBottom: 32 + insets().bottom,
+          gap: 14,
+        }}
       >
         {/* Section 1: B站账号登录 */}
         <ChamferCard chamfer={CHAMFER_MD} padding={16} gap={10}>

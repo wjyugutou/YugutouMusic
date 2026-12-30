@@ -231,7 +231,7 @@ export function UpdaterCard(props: UpdaterCardProps) {
                 trackStyle={{
                   height: 4,
                   borderRadius: 2,
-                  backgroundColor: p().surfaceCard,
+                  backgroundColor: p().outline,
                 }}
                 indicatorStyle={{
                   height: 4,
@@ -293,8 +293,11 @@ export function UpdaterCard(props: UpdaterCardProps) {
           );
         }
 
-        if (st.kind === "available") {
-          const info = st.info;
+        if (st.kind === "available" || st.kind === "downloading") {
+          const info = st.kind === "available" ? st.info : st.progress.info;
+          const isDownloading = st.kind === "downloading";
+          const pct = isDownloading ? downloadProgressPercent(st.progress) : 0;
+          const hasKnownTotal = isDownloading && Boolean(st.progress.total && st.progress.total > 0);
           const badgeLabel =
             info.kind === "package"
               ? "轻量热更 OTA"
@@ -347,76 +350,61 @@ export function UpdaterCard(props: UpdaterCardProps) {
               <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                 <ChamferButton
                   flex={isCompact() ? 1 : undefined}
-                  label={
-                    info.canInstallInApp
-                      ? info.kind === "package"
-                        ? "下载轻量热更新"
-                        : "下载并安装"
-                      : "浏览器下载"
-                  }
-                  icon={info.canInstallInApp ? "Download" : "OpenInNew"}
+                  label={isDownloading ? "正在下载新版本..." : "下载新版本"}
+                  icon={isDownloading || info.canInstallInApp ? "Download" : "OpenInNew"}
                   size="sm"
                   variant="primary"
+                  disabled={isDownloading}
                   onPress={() => props.store.updater.downloadAvailableUpdate()}
                 />
-                <ChamferButton
-                  label="忽略此版本"
-                  size="sm"
-                  variant="ghost"
-                  onPress={() => props.store.updater.skipAvailableVersion()}
-                />
+                {isDownloading ? (
+                  <ChamferButton
+                    label="取消"
+                    size="sm"
+                    variant="ghost"
+                    onPress={() => props.store.updater.cancelDownload()}
+                  />
+                ) : (
+                  <ChamferButton
+                    label="忽略此版本"
+                    size="sm"
+                    variant="ghost"
+                    onPress={() => props.store.updater.skipAvailableVersion()}
+                  />
+                )}
               </View>
-            </View>
-          );
-        }
 
-        if (st.kind === "downloading") {
-          const pct = downloadProgressPercent(st.progress);
-          return (
-            <View
-              style={
-                isCompact()
-                  ? {
-                      padding: 10,
-                      borderRadius: RADIUS_SM,
-                      backgroundColor: innerCardBg(),
-                      borderWidth: 1,
-                      borderColor: p().outline,
-                      gap: 8,
-                    }
-                  : { gap: 8 }
-              }
-            >
-              <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-                <Text style={{ fontSize: 12.5, color: p().onSurface, flex: 1, numberOfLines: 1 }}>
-                  {`正在下载 ${st.progress.assetName}`}
-                </Text>
-                <Text style={{ fontSize: 12, color: p().primary }}>{`${Math.round(pct)}%`}</Text>
-              </View>
-              <Progress
-                value={pct}
-                trackStyle={{
-                  height: 6,
-                  borderRadius: 3,
-                  backgroundColor: p().surfaceCard,
-                }}
-                indicatorStyle={{
-                  height: 6,
-                  borderRadius: 3,
-                  backgroundColor: p().primary,
-                }}
-              />
-              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                <Text style={{ fontSize: 11.5, color: p().onSurfaceVariant }}>
-                  {props.store.updater.formatDownloadSummary(st.progress)}
-                </Text>
-                <ChamferButton
-                  label="取消"
-                  size="sm"
-                  variant="ghost"
-                  onPress={() => props.store.updater.cancelDownload()}
-                />
-              </View>
+              {isDownloading ? (
+                <View style={{ gap: 6, paddingTop: 2 }}>
+                  <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                    <Text style={{ fontSize: 12, color: p().onSurface, flex: 1, numberOfLines: 1 }}>
+                      {`正在下载 ${st.progress.assetName}`}
+                    </Text>
+                    <Text style={{ fontSize: 12, fontWeight: "700", color: p().primary, flexShrink: 0 }}>
+                      {hasKnownTotal ? `${Math.round(pct)}%` : "连接中..."}
+                    </Text>
+                  </View>
+                  <Progress
+                    value={hasKnownTotal ? pct : undefined}
+                    indeterminate={!hasKnownTotal}
+                    accessibilityLabel="更新下载进度"
+                    trackStyle={{
+                      height: 6,
+                      borderRadius: 3,
+                      backgroundColor: p().outline,
+                      overflow: "hidden",
+                    }}
+                    indicatorStyle={{
+                      height: 6,
+                      borderRadius: 3,
+                      backgroundColor: p().primary,
+                    }}
+                  />
+                  <Text style={{ fontSize: 11.5, color: p().onSurfaceVariant }}>
+                    {props.store.updater.formatDownloadSummary(st.progress)}
+                  </Text>
+                </View>
+              ) : null}
             </View>
           );
         }
@@ -452,7 +440,13 @@ export function UpdaterCard(props: UpdaterCardProps) {
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                   <ChamferButton
                     flex={isCompact() ? 1 : undefined}
-                    label={info.kind === "package" ? "立即重启生效" : "立即安装并重启"}
+                    label={
+                      info.kind === "package"
+                        ? "立即重启生效"
+                        : platform.desktop
+                          ? "立即安装并重启"
+                          : "立即安装"
+                    }
                     icon="RestartAlt"
                     size="sm"
                     variant="primary"
