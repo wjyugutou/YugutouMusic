@@ -3,7 +3,7 @@ use serde::Deserialize;
 use crate::error::{ApmError, Result};
 use crate::http::build_github_api_client;
 
-/// Downloadable asset attached to a GitHub release.
+/// 附带在 GitHub Release 中的可下载资产。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReleaseAsset {
     pub name: String,
@@ -11,16 +11,16 @@ pub struct ReleaseAsset {
     pub download_url: String,
 }
 
-/// Clean domain summary of a GitHub Release (no raw API DTO exposure).
+/// GitHub Release 的领域摘要（不暴露原始 API DTO）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReleaseInfo {
     pub tag_name: String,
-    /// Normalized semantic version string without a leading `v`/`V`.
+    /// 去除前导 `v`/`V` 后的规范语义化版本号字符串。
     pub version: String,
     pub name: String,
     pub body: String,
     pub html_url: String,
-    /// ISO-8601 date prefix (`YYYY-MM-DD`) when available.
+    /// 可用时的 ISO-8601 日期前缀（`YYYY-MM-DD`）。
     pub published_date: Option<String>,
     pub assets: Vec<ReleaseAsset>,
 }
@@ -51,7 +51,7 @@ struct GithubAssetDto {
     browser_download_url: String,
 }
 
-/// Fetches the latest non-draft, non-prerelease GitHub release for `repo` (e.g. `"owner/name"`).
+/// 获取指定 `repo`（如 `"owner/name"`）最新的正式 GitHub Release（非草稿、非预发布）。
 pub async fn fetch_latest_github_release(repo: &str) -> Result<ReleaseInfo> {
     let url = format!("https://api.github.com/repos/{repo}/releases/latest");
     let client = build_github_api_client();
@@ -104,7 +104,7 @@ async fn fetch_release_from_url(client: &reqwest::Client, url: &str) -> Result<R
     })
 }
 
-/// Strips an optional leading `v`/`V` and surrounding whitespace from a version string.
+/// 去除版本字符串首尾空白及可选的前导 `v`/`V`。
 pub fn normalize_version(raw: &str) -> &str {
     let trimmed = raw.trim();
     trimmed
@@ -146,9 +146,9 @@ fn parse_semver(raw: &str) -> Option<SemverKey> {
     })
 }
 
-/// Compares two SemVer 2.0.0 pre-release strings dot-segment by dot-segment.
-/// Numeric identifiers compare numerically; numeric identifiers always have lower
-/// precedence than non-numeric identifiers; shorter sets have lower precedence.
+/// 按点分段比较两个 SemVer 2.0.0 预发布标识串。
+/// 纯数字标识按数值比较，且优先级始终低于非数字标识；
+/// 较短的标识集合优先级更低。
 fn compare_prerelease(a: &str, b: &str) -> std::cmp::Ordering {
     let mut a_parts = a.split('.');
     let mut b_parts = b.split('.');
@@ -172,7 +172,7 @@ fn compare_prerelease(a: &str, b: &str) -> std::cmp::Ordering {
     }
 }
 
-/// Returns `true` when `candidate` is strictly newer than `current` under SemVer rules.
+/// 按 SemVer 规则判断 `candidate` 是否严格新于 `current`。
 pub fn is_newer_version(current: &str, candidate: &str) -> bool {
     let (Some(cur), Some(cand)) = (parse_semver(current), parse_semver(candidate)) else {
         return false;
@@ -182,7 +182,7 @@ pub fn is_newer_version(current: &str, candidate: &str) -> bool {
         std::cmp::Ordering::Greater => true,
         std::cmp::Ordering::Less => false,
         std::cmp::Ordering::Equal => match (&cur.prerelease, &cand.prerelease) {
-            // Stable release is newer than a pre-release of the same version.
+            // 同版本号下正式版新于预发布版。
             (Some(_), None) => true,
             (None, Some(_)) => false,
             (None, None) => false,

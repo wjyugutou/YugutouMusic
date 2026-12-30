@@ -1,4 +1,4 @@
-//! `#[class] MusicEngine` bridging `BiliClient`, `AudioCache`, and `LyricsService` to TSX.
+//! 将 `BiliClient`、`AudioCache` 和 `LyricsService` 桥接到 TSX 的 `#[class] MusicEngine`。
 
 use std::path::PathBuf;
 
@@ -24,7 +24,7 @@ fn format_apm_error(action: &str, err: &ApmError) -> String {
     }
 }
 
-/// Stateful native engine holding cloneable `BiliClient`, `AudioCache`, and `LyricsService` handles.
+/// 持有可克隆的 `BiliClient`、`AudioCache` 和 `LyricsService` 句柄的有状态原生引擎。
 #[class]
 pub struct MusicEngine {
     client: BiliClient,
@@ -34,7 +34,7 @@ pub struct MusicEngine {
 
 #[class]
 impl MusicEngine {
-    /// Initializes the engine using `data_dir` (from `process.dataDir`) for `audio_cache` and `lyrics_cache`.
+    /// 使用 `data_dir`（来自 `process.dataDir`）初始化 `audio_cache` 与 `lyrics_cache` 引擎。
     pub fn new(session: Option<BiliSessionDto>, data_dir: Option<String>) -> Self {
         let base_dir = data_dir
             .filter(|s| !s.trim().is_empty())
@@ -50,7 +50,7 @@ impl MusicEngine {
         }
     }
 
-    /// Updates or clears the active Bilibili session on the HTTP client.
+    /// 更新或清除 HTTP 客户端上当前的 Bilibili 会话。
     pub async fn set_session(
         this: Instance<Self>,
         session: Option<BiliSessionDto>,
@@ -65,7 +65,7 @@ impl MusicEngine {
         Ok(())
     }
 
-    /// Generates a new Bilibili QR login session.
+    /// 生成新的 Bilibili 扫码登录会话。
     pub async fn generate_qr_login(this: Instance<Self>) -> Result<QrSessionDto, String> {
         let client = this.with(|e| e.client.clone());
         let session = background(async move { client.qr_generate().await })
@@ -75,7 +75,7 @@ impl MusicEngine {
         Ok(session.into())
     }
 
-    /// Polls a previously generated Bilibili QR login session.
+    /// 轮询先前生成的 Bilibili 扫码登录会话状态。
     pub async fn poll_qr_login(
         this: Instance<Self>,
         qrcode_key: String,
@@ -88,8 +88,8 @@ impl MusicEngine {
         Ok(status.into())
     }
 
-    /// Verifies the current Bilibili session against `/x/web-interface/nav` and returns
-    /// the refreshed session with `mid`, `username`, and `face` populated.
+    /// 通过 `/x/web-interface/nav` 校验当前 Bilibili 会话，
+    /// 并返回已填充 `mid`、`username` 和 `face` 的最新会话。
     pub async fn verify_session(this: Instance<Self>) -> Result<BiliSessionDto, String> {
         let client = this.with(|e| e.client.clone());
         let updated = background(async move {
@@ -113,7 +113,7 @@ impl MusicEngine {
         Ok(updated.into())
     }
 
-    /// Fetches favorite folders created by the logged-in user (resolving `mid` via `nav` if 0).
+    /// 拉取当前登录用户创建的收藏夹（`mid` 为 0 时通过 `nav` 解析）。
     pub async fn fetch_created_folders(
         this: Instance<Self>,
         mid: u64,
@@ -136,7 +136,7 @@ impl MusicEngine {
         Ok(folders.into_iter().map(Into::into).collect())
     }
 
-    /// Fetches a single page (`page >= 1`, `ps = 20`) from a Bilibili favorite folder.
+    /// 拉取 Bilibili 收藏夹的单页内容（`page >= 1`，`ps = 20`）。
     pub async fn fetch_folder_tracks_page(
         this: Instance<Self>,
         media_id: u64,
@@ -150,7 +150,7 @@ impl MusicEngine {
         Ok(res.into())
     }
 
-    /// Expands all parts of a multi-P Bilibili video into individual tracks.
+    /// 将 Bilibili 多 P 视频的所有分 P 展开为独立曲目。
     pub async fn expand_video_pages(
         this: Instance<Self>,
         bvid: String,
@@ -164,8 +164,8 @@ impl MusicEngine {
         Ok(tracks.into_iter().map(Into::into).collect())
     }
 
-    /// Ensures the track's audio stream is cached locally and returns its `file://` URI,
-    /// quality label, cache keys, and updated cache stats.
+    /// 确保曲目音频流已缓存至本地，并返回其 `file://` URI、
+    /// 音质标签、缓存键及更新后的缓存统计。
     pub async fn ensure_track_playable(
         this: Instance<Self>,
         track: TrackDto,
@@ -197,17 +197,17 @@ impl MusicEngine {
         })
     }
 
-    /// Returns current disk usage statistics for the local audio cache.
+    /// 返回本地音频缓存当前的磁盘占用统计。
     pub fn get_cache_stats(&self) -> CacheStatsDto {
         self.cache.stats().into()
     }
 
-    /// Returns all cached audio keys (`{bvid}_{cid}`) currently on disk.
+    /// 返回当前磁盘上所有已缓存的音频键（`{bvid}_{cid}`）。
     pub fn list_cached_keys(&self) -> Vec<String> {
         self.cache.list_cached_keys().into_iter().collect()
     }
 
-    /// Clears both audio and lyrics disk caches and returns updated stats & remaining keys.
+    /// 清空本地音频与歌词磁盘缓存，并返回更新后的统计与剩余键列表。
     pub fn clear_cache(&self) -> CacheClearResultDto {
         let audio_res = self.cache.clear();
         let lyrics_res = self.lyrics_service.clear_cache();
@@ -236,7 +236,7 @@ impl MusicEngine {
         }
     }
 
-    /// Resolves (or force-refreshes) synced/plain lyrics for a track.
+    /// 解析（或强制刷新）曲目的同步或纯文本歌词。
     pub async fn fetch_lyrics(
         this: Instance<Self>,
         track: TrackDto,

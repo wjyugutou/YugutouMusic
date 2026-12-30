@@ -43,7 +43,7 @@ mod tests {
         assert!(qr.width >= 21);
         assert_eq!(qr.modules.len(), qr.width * qr.width);
 
-        // Top-left, top-right, and bottom-left finder corners must be dark.
+        // 左上、右上和左下定位角模块必须为深色。
         assert!(qr.is_dark(0, 0));
         assert!(qr.is_dark(qr.width - 1, 0));
         assert!(qr.is_dark(0, qr.width - 1));

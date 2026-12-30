@@ -17,10 +17,10 @@ use crate::wbi;
 
 const DEFAULT_API_BASE: &str = "https://api.bilibili.com";
 const DEFAULT_PASSPORT_BASE: &str = "https://passport.bilibili.com";
-/// Safety cap for favorite folder pagination (`100 * 20 = 2000` tracks).
+/// 收藏夹分页的安全上限（`100 * 20 = 2000` 首曲目）。
 pub const MAX_FOLDER_PAGES: u32 = 100;
 
-/// Result of fetching a single page from a Bilibili favorite folder.
+/// 获取 B站收藏夹单页曲目的返回结果。
 #[derive(Debug, Clone)]
 pub struct FolderTrackPage {
     pub folder: Option<FavFolder>,
@@ -111,7 +111,7 @@ impl BiliClient {
         &self.http
     }
 
-    /// Returns the dedicated media streaming HTTP client (no global total timeout).
+    /// 返回专用的媒体流 HTTP 客户端（不设全局总超时）。
     pub fn media_http_client(&self) -> &reqwest::Client {
         &self.media_http
     }
@@ -137,7 +137,7 @@ impl BiliClient {
             .and_then(|cached| cached.cookie_header.clone())
     }
 
-    /// Clears the cached WBI mixin key so the next signed request re-fetches `/nav`.
+    /// 清除缓存的 WBI mixin key，使下一次签名请求重新拉取 `/nav`。
     pub async fn invalidate_wbi_key(&self) {
         *self.wbi_key.write().await = None;
     }
@@ -160,8 +160,8 @@ impl BiliClient {
             .ok_or_else(|| ApmError::Other("B站接口未返回 data 字段".into()))
     }
 
-    /// Executes a WBI-signed GET request, automatically invalidating and refreshing the
-    /// WBI mixin key once if Bilibili rejects the signature (`-403` / `-352`).
+    /// 执行带 WBI 签名的 GET 请求；若 B站拒绝签名（`-403` / `-352`），
+    /// 自动失效并刷新 WBI mixin key 后重试一次。
     async fn get_wbi_json<T: for<'de> Deserialize<'de>>(
         &self,
         endpoint: &str,
@@ -187,7 +187,7 @@ impl BiliClient {
         unreachable!("loop always returns on attempt 1")
     }
 
-    /// Generates a new Bilibili Web QR login session.
+    /// 生成新的 B站 Web 端扫码登录会话。
     pub async fn qr_generate(&self) -> Result<QrCodeSession> {
         #[derive(Deserialize)]
         struct QrGenData {
@@ -202,7 +202,7 @@ impl BiliClient {
         })
     }
 
-    /// Polls QR login status and extracts credentials upon confirmation.
+    /// 轮询扫码登录状态，并在确认登录后提取登录凭据。
     pub async fn qr_poll(&self, qrcode_key: &str) -> Result<QrPollStatus> {
         #[derive(Deserialize)]
         struct PollData {
@@ -216,7 +216,7 @@ impl BiliClient {
         );
         let resp = self.http.get(&url).send().await?.error_for_status()?;
 
-        // Collect Set-Cookie headers before consuming body.
+        // 在消费响应体之前先提取 Set-Cookie 响应头。
         let mut cookie_session = BiliSession::default();
         for hv in resp.headers().get_all(reqwest::header::SET_COOKIE) {
             if let Ok(raw) = hv.to_str()
@@ -276,7 +276,7 @@ impl BiliClient {
         }
     }
 
-    /// Fetches `/x/web-interface/nav`, caches WBI keys, and returns account profile info.
+    /// 请求 `/x/web-interface/nav`，缓存 WBI 密钥并返回账号资料信息。
     pub async fn fetch_nav(&self) -> Result<NavInfo> {
         #[derive(Deserialize)]
         struct WbiImg {
@@ -296,7 +296,7 @@ impl BiliClient {
             wbi_img: WbiImg,
         }
 
-        // `/nav` returns code=-101 when logged out, yet STILL provides `data.wbi_img`!
+        // 未登录时 `/nav` 返回 code=-101，但依然会返回 `data.wbi_img`。
         let url = format!("{}/x/web-interface/nav", self.api_base);
         let mut req = self.http.get(&url);
         if let Some(cookie) = self.cookie_header().await {
@@ -327,9 +327,9 @@ impl BiliClient {
         })
     }
 
-    /// Returns a fresh WBI `mixin_key`, re-fetching if absent or older than 2 hours.
+    /// 返回有效的 WBI `mixin_key`；若缺失或缓存超过 2 小时则重新拉取。
     ///
-    /// Uses double-checked locking to coalesce concurrent cold-start refreshes into a single `/nav` call.
+    /// 使用双重检查锁将并发冷启动刷新合并为单次 `/nav` 请求。
     pub async fn ensure_wbi_key(&self) -> Result<String> {
         if let Some(cached) = self.wbi_key.read().await.as_ref()
             && cached.fetched_at.elapsed() < Duration::from_secs(7200)
@@ -347,8 +347,8 @@ impl BiliClient {
         Ok(self.fetch_nav().await?.mixin_key)
     }
 
-    /// Returns `cid` directly if `cid > 0`, otherwise queries `/x/web-interface/view`
-    /// and resolves the first valid part's `cid`.
+    /// 若 `cid > 0` 则直接返回，否则查询 `/x/web-interface/view`
+    /// 并解析首个有效分 P 的 `cid`。
     pub async fn resolve_cid(&self, bvid: &str, cid: u64) -> Result<u64> {
         if cid > 0 {
             return Ok(cid);
@@ -361,7 +361,7 @@ impl BiliClient {
             .ok_or_else(|| ApmError::NoAudioStream(format!("无法获取 {bvid} 的 cid")))
     }
 
-    /// Fetches all favorite folders created by user `mid`.
+    /// 获取用户 `mid` 创建的所有收藏夹。
     pub async fn fetch_created_folders(&self, mid: u64) -> Result<Vec<FavFolder>> {
         #[derive(Deserialize)]
         struct RawFolder {
@@ -397,7 +397,7 @@ impl BiliClient {
             .collect())
     }
 
-    /// Fetches favorite folders subscribed/collected by user `mid`.
+    /// 获取用户 `mid` 订阅/收藏的收藏夹。
     pub async fn fetch_collected_folders(&self, mid: u64) -> Result<Vec<FavFolder>> {
         #[derive(Deserialize)]
         struct RawFolder {
@@ -435,8 +435,8 @@ impl BiliClient {
             .collect())
     }
 
-    /// Fetches a single page (`pn` starting at 1, `ps=20`) from a Bilibili favorite folder.
-    /// Works for any public folder even without login, and for private folders when logged in.
+    /// 获取 B站收藏夹的单页内容（`pn` 从 1 开始，`ps=20`）。
+    /// 未登录时可读取公开收藏夹，登录后也可读取私密收藏夹。
     pub async fn fetch_folder_tracks_page(
         &self,
         media_id: u64,
@@ -513,7 +513,7 @@ impl BiliClient {
             Some(medias) => {
                 let is_empty = medias.is_empty();
                 for item in medias {
-                    // Skip deleted / invalidated entries (`attr == 9` or placeholder title).
+                    // 跳过已删除或失效的条目（`attr == 9` 或占位标题）。
                     if item.bvid.is_empty() || item.attr == 9 || item.title == "已失效视频" {
                         skipped_count += 1;
                         continue;
@@ -555,8 +555,8 @@ impl BiliClient {
         })
     }
 
-    /// Fetches folder metadata and paginated tracks from a Bilibili favorite folder (`media_id`).
-    /// Works for any public folder even without login, and for private folders when logged in.
+    /// 获取 B站收藏夹（`media_id`）的元数据及分页曲目列表。
+    /// 未登录时可读取公开收藏夹，登录后也可读取私密收藏夹。
     pub async fn fetch_folder_tracks(
         &self,
         media_id: u64,
@@ -589,7 +589,7 @@ impl BiliClient {
         Ok((folder, tracks))
     }
 
-    /// Expands a multi-part (multi-P) video into individual playable tracks.
+    /// 将多分 P 视频展开为独立的可播放曲目列表。
     pub async fn fetch_video_pages(&self, bvid: &str, folder_id: u64) -> Result<Vec<Track>> {
         #[derive(Deserialize)]
         struct Owner {
@@ -663,8 +663,8 @@ impl BiliClient {
             .collect())
     }
 
-    /// Resolves the highest-quality DASH audio stream for `(bvid, cid)` via WBI `playurl`.
-    /// If `cid == 0`, automatically resolves the first part's `cid` via `/x/web-interface/view`.
+    /// 通过 WBI `playurl` 解析 `(bvid, cid)` 的最高音质 DASH 音频流。
+    /// 若 `cid == 0`，自动通过 `/x/web-interface/view` 解析首个分 P 的 `cid`。
     pub async fn fetch_audio_stream(&self, bvid: &str, cid: u64) -> Result<AudioStream> {
         let cid = self.resolve_cid(bvid, cid).await?;
         let endpoint = format!("{}/x/player/wbi/playurl", self.api_base);
@@ -682,7 +682,7 @@ impl BiliClient {
             .dash
             .ok_or_else(|| ApmError::NoAudioStream(format!("{bvid}:{cid} 未返回 DASH 音频")))?;
 
-        // Prefer Hi-Res FLAC -> highest bitrate standard DASH audio (30280 / 30232 / 30216) -> Dolby.
+        // 优先选择 Hi-Res FLAC -> 最高码率标准 DASH 音频（30280 / 30232 / 30216）-> 杜比全景声。
         let picked = dash
             .flac
             .and_then(|f| f.audio)
@@ -727,8 +727,8 @@ impl BiliClient {
         })
     }
 
-    /// Fetches available subtitle tracks (manual CC & AI) for `(bvid, cid)` via WBI `player/wbi/v2`.
-    /// If `cid == 0`, automatically resolves the first part's `cid` via `/x/web-interface/view`.
+    /// 通过 WBI `player/wbi/v2` 获取 `(bvid, cid)` 的可用字幕轨（人工 CC 与 AI）。
+    /// 若 `cid == 0`，自动通过 `/x/web-interface/view` 解析首个分 P 的 `cid`。
     pub(crate) async fn fetch_subtitle_tracks(
         &self,
         bvid: &str,
@@ -741,7 +741,7 @@ impl BiliClient {
         Ok(extract_subtitle_tracks(data))
     }
 
-    /// Downloads and parses a Bilibili subtitle JSON document into timed [`LyricLine`] entries.
+    /// 下载并解析 B站字幕 JSON 文档为带时间戳的 [`LyricLine`] 列表。
     pub async fn fetch_subtitle_body(&self, url: &str) -> Result<Vec<LyricLine>> {
         let normalized = normalize_cover_url(url);
         if normalized.is_empty() {
@@ -759,7 +759,7 @@ impl BiliClient {
     }
 }
 
-/// Metadata for a Bilibili video subtitle track (CC or AI-generated).
+/// B站视频字幕轨（人工 CC 或 AI 生成）的元数据。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct SubtitleTrack {
     pub lan: String,
@@ -768,8 +768,8 @@ pub(crate) struct SubtitleTrack {
     pub ai: bool,
 }
 
-/// Picks the preferred `(manual_cc, ai_fallback)` subtitle tracks by language priority:
-/// `zh-CN` / `zh-Hans` / `zh-Hant` > `ja` > `en` > other.
+/// 按语言优先级挑选最佳的 `(manual_cc, ai_fallback)` 字幕轨：
+/// `zh-CN` / `zh-Hans` / `zh-Hant` > `ja` > `en` > 其他。
 pub(crate) fn pick_subtitle_tracks(
     tracks: &[SubtitleTrack],
 ) -> (Option<&SubtitleTrack>, Option<&SubtitleTrack>) {
@@ -865,9 +865,9 @@ pub struct NavInfo {
     pub mixin_key: String,
 }
 
-/// Raw DASH audio entry from Bilibili `playurl`.
-/// Bilibili returns BOTH snake_case (`base_url`) and camelCase (`baseUrl`) keys
-/// in the same JSON object, so using `serde(alias = ...)` fails with `duplicate field`.
+/// B站 `playurl` 返回的原始 DASH 音频条目。
+/// B站在同一个 JSON 对象中同时返回 snake_case（`base_url`）与 camelCase（`baseUrl`）键，
+/// 因此直接使用 `serde(alias = ...)` 会触发 `duplicate field` 错误。
 #[derive(Deserialize)]
 struct RawAudio {
     id: u32,
@@ -967,8 +967,7 @@ fn normalize_cover_url(raw: &str) -> String {
     }
 }
 
-/// Parses a Bilibili favorite folder `media_id` from raw digits, `ml<id>`,
-/// or a Bilibili space/medialist URL.
+/// 从纯数字、`ml<id>` 或 B站空间/播单链接中解析收藏夹 `media_id`。
 pub fn parse_fav_media_id(input: &str) -> Result<u64> {
     let trimmed = input.trim();
     if trimmed.is_empty() {
@@ -1124,7 +1123,7 @@ mod tests {
         }"#;
         let data: PlayerV2Data = serde_json::from_str(json).unwrap();
         let tracks = extract_subtitle_tracks(data);
-        // Entry with empty subtitle_url is skipped.
+        // `subtitle_url` 为空的条目会被跳过。
         assert_eq!(tracks.len(), 5);
 
         let (manual, ai) = pick_subtitle_tracks(&tracks);
@@ -1144,7 +1143,7 @@ mod tests {
         );
         assert!(ai.ai);
 
-        // Verify ja > en > other when Chinese manual subtitle is absent.
+        // 验证缺少中文人工字幕时满足 ja > en > 其他语言 的优先级。
         let non_zh = vec![
             SubtitleTrack {
                 lan: "ko".into(),
@@ -1298,11 +1297,11 @@ mod tests {
         });
 
         let client = BiliClient::with_test_api_base(base);
-        // `cid > 0` returns immediately without hitting `/view`.
+        // `cid > 0` 时直接返回，不请求 `/view`。
         assert_eq!(client.resolve_cid("BV1retry", 555).await.unwrap(), 555);
         assert_eq!(view_calls.load(Ordering::SeqCst), 0);
 
-        // `cid == 0` resolves via `/view`, then `playurl` retries once after `-352`.
+        // `cid == 0` 时先通过 `/view` 解析，随后 `playurl` 遇到 `-352` 时重试一次。
         let stream = client.fetch_audio_stream("BV1retry", 0).await.unwrap();
         assert_eq!(stream.quality_id, 30280);
         assert_eq!(view_calls.load(Ordering::SeqCst), 1);

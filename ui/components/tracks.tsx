@@ -18,14 +18,14 @@ import {
 export interface TracksPanelProps {
   store: AppStore;
   layout: () => EffectiveLayout;
-  /** Hide search input (mandatory for Car driving HUD). */
+  /** 隐藏搜索输入框（车机驾驶 HUD 强制开启）。 */
   hideSearch?: boolean;
-  /** Hide top toolbar header (used in Car cockpit where folder tabs sit directly above tracks). */
+  /** 隐藏顶部工具栏（车机模式下收藏夹标签栏直接位于曲目列表上方）。 */
   hideToolbar?: boolean;
   onTrackPressed?: (track: TrackDto) => void;
 }
 
-/** Virtualized `<List>` track table adapting to Desktop, Mobile, and Car HUD density tiers. */
+/** 适配桌面端、移动端与车机 HUD 密度层级的虚拟化 `<List>` 曲目列表。 */
 export function TracksPanel(props: TracksPanelProps) {
   const p = () => palette();
   const metrics = () => getLayoutMetrics(props.layout());
@@ -58,7 +58,7 @@ export function TracksPanel(props: TracksPanelProps) {
         gap: isDesktop() ? 10 : isCar() ? 8 : 4,
       }}
     >
-      {/* Toolbar: Desktop full header / Mobile compact stats bar / Car hidden */}
+      {/* 工具栏：桌面端完整顶栏 / 移动端紧凑统计栏 / 车机端隐藏 */}
       {!props.hideToolbar && isDesktop() ? (
         <View
           style={{
@@ -149,7 +149,7 @@ export function TracksPanel(props: TracksPanelProps) {
         </View>
       ) : null}
 
-      {/* Mobile expandable full-width search bar */}
+      {/* 移动端可展开全宽搜索栏 */}
       {isMobile() && !props.hideSearch && props.store.ui.showMobileSearch() ? (
         <View
           style={{
@@ -191,7 +191,7 @@ export function TracksPanel(props: TracksPanelProps) {
         </View>
       ) : null}
 
-      {/* Desktop table column header */}
+      {/* 桌面端表头列 */}
       {isDesktop() && tracks().length > 0 ? (
         <View
           style={{
@@ -244,7 +244,7 @@ export function TracksPanel(props: TracksPanelProps) {
         </View>
       ) : null}
 
-      {/* Virtualized native List */}
+      {/* 原生虚拟化 List */}
       <List
         each={tracks()}
         keyExtractor={(item) => item.id}

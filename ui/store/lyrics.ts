@@ -2,7 +2,7 @@ import { untracked } from "nsh";
 import type { LyricsDto, TrackDto } from "yugutou-music-native";
 import type { AppStore } from "./index";
 
-/** Minimum silence gap (ms) after `endMs` before clearing active highlight. */
+/** `endMs` 之后清除当前高亮所需的最小静音间奏间隔（ms）。 */
 const INTERLUDE_GAP_MS = 3000;
 
 export type LyricsState =
@@ -13,8 +13,8 @@ export type LyricsState =
   | { kind: "error"; message: string };
 
 /**
- * Binary search matching `crates/yugutou-music-core/src/lyrics.rs::Lyrics::line_index_at`.
- * Positive `offsetMs` shifts lyrics earlier (displayed sooner).
+ * 二分查找当前歌词行索引，与 `crates/yugutou-music-core/src/lyrics.rs::Lyrics::line_index_at` 行为一致。
+ * 正值 `offsetMs` 会使歌词提前显示。
  */
 export function findLyricLineIndexAt(lyrics: LyricsDto, posMs: number): number | null {
   if (!lyrics.synced || lyrics.lines.length === 0) {
@@ -22,7 +22,7 @@ export function findLyricLineIndexAt(lyrics: LyricsDto, posMs: number): number |
   }
   const adjustedPos = Math.max(0, posMs + lyrics.offsetMs);
 
-  // partition_point: first index where line.startMs > adjustedPos
+  // partition_point：首个满足 line.startMs > adjustedPos 的索引
   let lo = 0;
   let hi = lyrics.lines.length;
   while (lo < hi) {
@@ -55,7 +55,7 @@ function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-/** Manages lyrics fetching, race cancellation, millisecond binary-search highlight, and seek. */
+/** 管理歌词拉取、竞态取消、毫秒级二分高亮定位与点击跳转。 */
 export class LyricsController {
   private lyricsGeneration = 0;
 

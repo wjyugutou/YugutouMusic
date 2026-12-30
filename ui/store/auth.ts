@@ -38,7 +38,7 @@ function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-/** Manages Bilibili QR / App deep-link login, session verification, folder sync, and logout. */
+/** 管理 B站二维码与 App 深链登录、会话校验、收藏夹同步及退出登录。 */
 export class AuthController {
   private authGeneration = 0;
   private folderSyncGeneration = 0;
@@ -176,7 +176,7 @@ export class AuthController {
         return;
       }
     } catch {
-      // Fallback to HTTPS confirmation URL below.
+      // 回退到下方的 HTTPS 登录确认链接。
     }
 
     try {
@@ -189,7 +189,7 @@ export class AuthController {
         return;
       }
     } catch {
-      // Fall through to manual guidance message.
+      // 均未拉起，回退到手动操作提示。
     }
 
     this.updateQrMessageIfMatching(

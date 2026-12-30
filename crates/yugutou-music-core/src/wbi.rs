@@ -7,13 +7,13 @@ const MIXIN_KEY_ENC_TAB: [usize; 64] = [
     54, 21, 56, 59, 6, 63, 57, 62, 11, 36, 20, 34, 44, 52,
 ];
 
-/// Extracts the filename stem (before `.png` / extension) from a Bilibili WBI image URL.
+/// 从 Bilibili WBI 图片 URL 中提取文件名主干（`.png` 等扩展名之前的部分）。
 pub fn extract_key_from_url(url: &str) -> String {
     let last = url.rsplit('/').next().unwrap_or(url);
     last.split('.').next().unwrap_or(last).to_owned()
 }
 
-/// Computes the 32-character WBI `mixin_key` from `img_key` and `sub_key`.
+/// 根据 `img_key` 和 `sub_key` 计算 32 位 WBI `mixin_key`。
 pub fn mixin_key(img_key: &str, sub_key: &str) -> String {
     let combined = format!("{img_key}{sub_key}");
     let bytes = combined.as_bytes();
@@ -24,8 +24,8 @@ pub fn mixin_key(img_key: &str, sub_key: &str) -> String {
         .collect()
 }
 
-/// RFC 3986 percent-encoding matching Bilibili's JS `encodeURIComponent` behavior
-/// (spaces become `%20`, unreserved chars `A-Za-z0-9-_.~` stay literal).
+/// 匹配 Bilibili JS `encodeURIComponent` 行为的 RFC 3986 百分号编码
+/// （空格编码为 `%20`，未保留字符 `A-Za-z0-9-_.~` 保持原样）。
 fn encode_component(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
     for byte in input.bytes() {
@@ -42,9 +42,9 @@ fn encode_component(input: &str) -> String {
     out
 }
 
-/// Signs query parameters with Bilibili WBI (`wts` + `w_rid`).
+/// 使用 Bilibili WBI（`wts` + `w_rid`）对查询参数签名。
 ///
-/// Returns the final URL-encoded query string ready to append after `?`.
+/// 返回可直接拼接在 `?` 之后的最终 URL 编码查询串。
 pub fn sign_query(params: &[(&str, String)], mixin_key: &str, wts: u64) -> String {
     let mut pairs: Vec<(String, String)> = params
         .iter()

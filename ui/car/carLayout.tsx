@@ -19,11 +19,11 @@ export interface CarLayoutProps {
 }
 
 /**
- * BYD Seal 06 EV (12.8" DiLink 100) dual-theme driving HUD:
- * - Zero text fields (strict driving safety guardrail)
- * - Zero loop animations
- * - >= 60px oversized touch controls
- * - >= 32px explicit bottom safe area padding
+ * BYD Seal 06 EV（12.8" DiLink 100）双主题驾驶 HUD：
+ * - 零文本输入框（严格行车安全护栏）
+ * - 零循环动画
+ * - >= 60px 大尺寸触控控件
+ * - >= 32px 显式底部安全区留白
  */
 export function CarLayout(props: CarLayoutProps) {
   const p = () => palette();
@@ -54,7 +54,7 @@ export function CarLayout(props: CarLayoutProps) {
     };
   };
 
-  // Static HUD spectrum bar heights (zero loop animations for driving safety)
+  // 静态 HUD 频谱条高度（出于行车安全不使用循环动画）
   const SPECTRUM_HEIGHTS = [6, 12, 16, 10, 18, 13, 17, 8, 15, 18, 11, 7, 15, 13, 9, 6, 8, 11, 6, 9];
 
   return (
@@ -68,7 +68,7 @@ export function CarLayout(props: CarLayoutProps) {
         paddingBottom: CAR_BOTTOM_SAFE_AREA + insets().bottom,
       }}
     >
-      {/* Left 38%: Centered Driving Now-Playing HUD Deck */}
+      {/* 左侧 38%：居中驾驶态正在播放 HUD 面板 */}
       <View
         style={{
           width: "38%",
@@ -81,7 +81,7 @@ export function CarLayout(props: CarLayoutProps) {
           justifyContent: "space-between",
         }}
       >
-        {/* Top: Centered Large Cover + Title/Artist for 60-80cm driving sightline */}
+        {/* 顶部：居中大封面与标题/歌手，适配 60-80cm 驾驶视距 */}
         <View style={{ alignItems: "center", gap: 12 }}>
           <View
             style={{
@@ -116,7 +116,7 @@ export function CarLayout(props: CarLayoutProps) {
           </View>
         </View>
 
-        {/* Middle: 3-line synced lyrics preview card -> toggles right large-type car lyrics */}
+        {/* 中部：3 行同步歌词预览卡，点击切换右侧大字驾驶歌词 */}
         <View
           accessible
           accessibilityLabel="切换右侧大字歌词视图"
@@ -188,7 +188,7 @@ export function CarLayout(props: CarLayoutProps) {
           ) : null}
         </View>
 
-        {/* Static HUD // SPECTRUM */}
+        {/* 静态 HUD 频谱条 */}
         <View
           style={{
             flexDirection: "row",
@@ -227,9 +227,9 @@ export function CarLayout(props: CarLayoutProps) {
           <Text style={{ fontSize: 10.5, color: p().onSurfaceVariant }}>-4.2 dB</Text>
         </View>
 
-        {/* Bottom Control Deck: Repeat/Shuffle + Progress bar + Oversized Transport */}
+        {/* 底部控制区：循环/随机模式 + 进度条 + 大尺寸播控按钮 */}
         <View style={{ gap: 12 }}>
-          {/* Centered secondary mode buttons */}
+          {/* 居中次级模式按钮 */}
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 14 }}>
             <View
               accessible
@@ -281,7 +281,7 @@ export function CarLayout(props: CarLayoutProps) {
             </View>
           </View>
 
-          {/* Progress bar + timestamps underneath */}
+          {/* 进度条及下方时间戳 */}
           <View style={{ gap: 5 }}>
             <View
               style={{
@@ -331,7 +331,7 @@ export function CarLayout(props: CarLayoutProps) {
             </View>
           </View>
 
-          {/* Oversized >= 60px centered driving transport controls */}
+          {/* >= 60px 大尺寸居中驾驶播控按钮 */}
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 24 }}>
             <View
               accessible
@@ -383,7 +383,7 @@ export function CarLayout(props: CarLayoutProps) {
         </View>
       </View>
 
-      {/* Right 62%: Folder capsules + Track list OR Large-type Driving Lyrics */}
+      {/* 右侧 62%：收藏夹胶囊 + 曲目列表，或大字驾驶歌词 */}
       <View style={{ flex: 1 }}>
         {props.store.ui.showDrivingLyrics() ? (
           <LyricsPanel

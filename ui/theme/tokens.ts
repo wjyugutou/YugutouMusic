@@ -1,11 +1,11 @@
 import { colorScheme, Easing, reduceMotion, type Theme } from "nsh";
 
-/** User-selectable theme preference persisted in `yugutou_music_state_v1`. */
+/** 持久化在 `yugutou_music_state_v1` 中的用户主题偏好。 */
 export type ThemeMode = "System" | "Dark" | "Light";
 
 export const DEFAULT_THEME_MODE: ThemeMode = "Dark";
 
-/** Radius & structural geometry tokens shared across both Cyber-HUD themes. */
+/** 深浅两套 Cyber-HUD 主题共用的圆角与结构几何 Token。 */
 export const RADIUS_SM = 2;
 export const RADIUS_DEFAULT = 4;
 export const RADIUS_MD = 6;
@@ -16,7 +16,7 @@ export const CHAMFER_SM = 6;
 export const CHAMFER_MD = 8;
 export const CHAMFER_LG = 11;
 
-/** Cyber-HUD motion timing (ms) and easing curve tokens backed by NSH `Easing`. */
+/** 基于 NSH `Easing` 的 Cyber-HUD 动效时长（ms）与缓动曲线 Token。 */
 export const MOTION_DURATION_FAST = 150;
 export const MOTION_DURATION_NORMAL = 260;
 export const MOTION_DURATION_EQ_PULSE = 280;
@@ -36,12 +36,12 @@ export const MOTION_TOKENS = {
 
 export const MOTION_EASING_HUD_CSS = "cubic-bezier(0.22, 1, 0.36, 1)" as const;
 
-/** Returns 0ms when OS reduced-motion preference is enabled. */
+/** 系统开启减弱动态效果时返回 0ms。 */
 export function motionDuration(ms: number): number {
   return reduceMotion() ? 0 : ms;
 }
 
-/** Standard GPU state transition for hover/press/color micro-interactions. */
+/** 用于悬停/按压/配色微交互的标准 GPU 状态过渡。 */
 export function stateTransition(ms = MOTION_DURATION_FAST) {
   return {
     transitionProperty: "all",
@@ -50,7 +50,7 @@ export function stateTransition(ms = MOTION_DURATION_FAST) {
   };
 }
 
-/** Emphasized HUD curve for cover breathing, drawer & panel reveals. */
+/** 用于封面呼吸感、抽屉与面板展开的强调型 HUD 过渡曲线。 */
 export function hudTransition(ms = MOTION_DURATION_NORMAL) {
   return {
     transitionProperty: "opacity, transform",
@@ -59,7 +59,7 @@ export function hudTransition(ms = MOTION_DURATION_NORMAL) {
   };
 }
 
-/** 19 semantic color & elevation tokens aligned with Stitch project `12619501898528857183`. */
+/** 与 Stitch 项目 `12619501898528857183` 对齐的 19 组语义配色与层级 Token。 */
 export interface ThemePalette {
   readonly scheme: "dark" | "light";
   readonly surface: string;
@@ -86,7 +86,7 @@ export interface ThemePalette {
   readonly drawerScrim: string;
 }
 
-/** Stitch Design System `node_872588903132156236` — Tactical Cyber-HUD (Dark). */
+/** Stitch 设计系统 `node_872588903132156236` — Tactical Cyber-HUD（深色）。 */
 export const TACTICAL_DARK_PALETTE: ThemePalette = {
   scheme: "dark",
   surface: "#0A0C10",
@@ -113,7 +113,7 @@ export const TACTICAL_DARK_PALETTE: ThemePalette = {
   drawerScrim: "rgba(5, 8, 12, 0.68)",
 };
 
-/** Stitch Design System `node_1203106388343717134` — Daylight Cyber-HUD (Light). */
+/** Stitch 设计系统 `node_1203106388343717134` — Daylight Cyber-HUD（浅色）。 */
 export const DAYLIGHT_LIGHT_PALETTE: ThemePalette = {
   scheme: "light",
   surface: "#EEF1F3",
@@ -140,12 +140,12 @@ export const DAYLIGHT_LIGHT_PALETTE: ThemePalette = {
   drawerScrim: "rgba(19, 29, 32, 0.42)",
 };
 
-/** Reactive palette accessor backed by NSH's native `colorScheme()` signal. */
+/** 基于 NSH 原生 `colorScheme()` signal 的响应式色板访问器。 */
 export function palette(): ThemePalette {
   return colorScheme() === "light" ? DAYLIGHT_LIGHT_PALETTE : TACTICAL_DARK_PALETTE;
 }
 
-/** Builds the `Theme` object passed to `setTheme(...)` so `nsh/base` widgets follow both palettes. */
+/** 构建传给 `setTheme(...)` 的 `Theme` 对象，使 `nsh/base` 组件适配深浅两套色板。 */
 export function buildNshTheme(): Theme {
   return {
     cssVars: {
@@ -198,7 +198,7 @@ export function buildNshTheme(): Theme {
   };
 }
 
-/** Maps persisted `ThemeMode` to NSH's `setColorScheme` argument. */
+/** 将持久化的 `ThemeMode` 映射为 NSH `setColorScheme` 参数。 */
 export function themeModeToColorScheme(mode: ThemeMode): "system" | "dark" | "light" {
   switch (mode) {
     case "Light":

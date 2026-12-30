@@ -23,7 +23,7 @@ export interface DesktopLayoutProps {
   store: AppStore;
 }
 
-/** Windows/macOS/Linux 3-column workbench + 84px docked Cyber-HUD bottom transport bar. */
+/** Windows/macOS/Linux 三栏工作台 + 84px 底部停靠 Cyber-HUD 播控栏。 */
 export function DesktopLayout(props: DesktopLayoutProps) {
   const p = () => palette();
   const track = () => props.store.currentTrack();
@@ -35,9 +35,9 @@ export function DesktopLayout(props: DesktopLayoutProps) {
 
   return (
     <View style={{ flex: 1, backgroundColor: p().surface }}>
-      {/* Main 3-column body */}
+      {/* 主三栏内容区 */}
       <View style={{ flex: 1, flexDirection: "row" }}>
-        {/* Left: Favorites sidebar */}
+        {/* 左侧：收藏夹侧边栏 */}
         <View
           style={{
             width: DESKTOP_SIDEBAR_WIDTH,
@@ -49,12 +49,12 @@ export function DesktopLayout(props: DesktopLayoutProps) {
           <FoldersPanel store={props.store} />
         </View>
 
-        {/* Center: Virtualized track list */}
+        {/* 中间：虚拟化曲目列表 */}
         <View style={{ flex: 1 }}>
           <TracksPanel store={props.store} layout={() => "Desktop"} />
         </View>
 
-        {/* Right: Collapsible synced lyrics column */}
+        {/* 右侧：可折叠同步歌词栏 */}
         {props.store.ui.showLyricsDrawer() ? (
           <View
             style={{
@@ -69,7 +69,7 @@ export function DesktopLayout(props: DesktopLayoutProps) {
         ) : null}
       </View>
 
-      {/* Docked bottom global transport bar with visible full-width top progress track */}
+      {/* 底部停靠全局播控栏，顶部带全宽可视化进度轨 */}
       <View
         style={{
           height: DESKTOP_PLAYER_BAR_HEIGHT,
@@ -79,7 +79,7 @@ export function DesktopLayout(props: DesktopLayoutProps) {
           flexShrink: 0,
         }}
       >
-        {/* Full-width top seek bar + scrub timestamp preview tooltip */}
+        {/* 顶部全宽拖拽进度条与拖动时间预览浮标 */}
         <View style={{ width: "100%", height: 12, justifyContent: "center", position: "relative" }}>
           {props.store.ui.scrubPreviewSecs() !== null ? (
             <View
@@ -142,7 +142,7 @@ export function DesktopLayout(props: DesktopLayoutProps) {
             gap: 16,
           }}
         >
-          {/* Left: Now playing info with subtle cover play-state scale */}
+          {/* 左侧：正在播放信息与播放态封面微缩放 */}
           <View style={{ width: 290, flexDirection: "row", alignItems: "center", gap: 10, flexShrink: 0 }}>
             <View
               style={{
@@ -171,7 +171,7 @@ export function DesktopLayout(props: DesktopLayoutProps) {
             </View>
           </View>
 
-          {/* Center: Clean borderless transport controls matching design */}
+          {/* 中间：极简无边框播控按钮组 */}
           <View style={{ flexDirection: "row", alignItems: "center", gap: 18 }}>
             <View
               accessible
@@ -250,7 +250,7 @@ export function DesktopLayout(props: DesktopLayoutProps) {
             </View>
           </View>
 
-          {/* Right: Quality badge + volume + lyrics drawer toggle */}
+          {/* 右侧：音质徽章 + 音量调节 + 歌词抽屉开关 */}
           <View
             style={{
               width: 240,

@@ -5,7 +5,7 @@ import { palette } from "./tokens";
 
 export type { IconName };
 
-/** Maps `PlayMode` to its corresponding Material icon across Desktop, Car, and Mobile. */
+/** 将 `PlayMode` 映射为桌面端、车机端与移动端共用的 Material 图标名。 */
 export function playModeIcon(mode: PlayMode): IconName {
   if (mode === "Shuffle") return "Shuffle";
   if (mode === "LoopOne") return "RepeatOne";
@@ -13,7 +13,7 @@ export function playModeIcon(mode: PlayMode): IconName {
   return "Repeat";
 }
 
-/** Module-level cache so SVG path data is parsed natively only once per glyph. */
+/** 模块级缓存，确保每个图标的 SVG 路径数据仅在原生层解析一次。 */
 const pathCache = new Map<IconName, Path2D>();
 let cachedBrandPath: Path2D | null = null;
 
@@ -39,7 +39,7 @@ export interface VectorIconProps {
   color?: string | (() => string);
 }
 
-/** Crisp vector Material icon drawn via `<Canvas>` + cached `Path2D`, reactive to theme palette. */
+/** 基于 `<Canvas>` 与缓存 `Path2D` 绘制的清晰矢量 Material 图标，随主题色板响应更新。 */
 export function VectorIcon(props: VectorIconProps) {
   return (
     <Canvas
@@ -70,7 +70,7 @@ export interface BrandLogoProps {
   size: number | (() => number);
 }
 
-/** Negative-space fishbone play emblem adapting automatically to Dark / Light Cyber-HUD palettes. */
+/** 负空间鱼骨播放品牌徽标，自动适配深浅色 Cyber-HUD 主题色板。 */
 export function BrandLogo(props: BrandLogoProps) {
   const readSize = () => (typeof props.size === "function" ? props.size() : props.size);
   return (
@@ -88,18 +88,18 @@ export function BrandLogo(props: BrandLogoProps) {
         cx.save();
         cx.scale(scale, scale);
 
-        // Industrial square backdrop
+        // 工业风方形底板
         cx.fillStyle = p.surface;
         cx.fillRect(0, 0, 512, 512);
 
-        // Gradient play triangle
+        // 渐变播放三角形
         const grad = cx.createLinearGradient(0, 0, 512, 512);
         grad.addColorStop(0, p.primary);
         grad.addColorStop(1, p.tertiary);
         cx.fillStyle = grad;
         cx.fill(getBrandPath());
 
-        // Negative-space fishbone ribs & spine
+        // 负空间鱼骨脊柱与鱼刺
         cx.fillStyle = p.surface;
         cx.fillRect(156, 246, 164, 20);
         cx.fillRect(176, 210, 18, 92);
@@ -107,7 +107,7 @@ export function BrandLogo(props: BrandLogoProps) {
         cx.fillRect(244, 200, 18, 112);
         cx.fillRect(278, 222, 18, 68);
 
-        // Eye cutout
+        // 鱼眼镂空
         cx.beginPath();
         cx.arc(348, 256, 14, 0, Math.PI * 2);
         cx.fill();

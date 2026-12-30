@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::Result;
 
-/// A single lyric line with millisecond timing.
+/// 带毫秒级时间戳的单行歌词。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LyricLine {
     pub start_ms: u64,
@@ -11,14 +11,14 @@ pub struct LyricLine {
     pub text: String,
 }
 
-/// Origin of a resolved lyrics payload.
+/// 已解析歌词的来源。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum LyricSource {
     BiliSubtitle { lan: String, ai: bool },
     Lrclib { id: u64 },
 }
 
-/// Complete lyrics document cached and consumed by the player store/UI.
+/// 供播放器状态与界面缓存和消费的完整歌词文档。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Lyrics {
     pub source: LyricSource,
@@ -28,15 +28,15 @@ pub struct Lyrics {
     pub offset_ms: i64,
 }
 
-/// Minimum silence gap (ms) after a line's `end_ms` before clearing active highlight
-/// (prevents flicker during brief breath pauses while hiding highlights during interludes).
+/// 行尾 `end_ms` 之后清除当前高亮所需的最小静音间隔（毫秒）
+/// （既能避免短促换气停顿引起闪烁，又能在间奏期间隐藏高亮）。
 const INTERLUDE_GAP_MS: u64 = 3_000;
 
 impl Lyrics {
-    /// Returns the active lyric line index for `pos_ms` using binary search.
+    /// 使用二分查找返回 `pos_ms` 对应的当前高亮歌词行索引。
     ///
-    /// Positive `offset_ms` shifts lyrics earlier (displayed sooner), matching standard LRC semantics.
-    /// Returns `None` during instrumental interludes or after an explicit end marker.
+    /// 正值 `offset_ms` 使歌词提前显示，符合标准 LRC 语义。
+    /// 在器乐间奏期间或显式结束标记之后返回 `None`。
     pub fn line_index_at(&self, pos_ms: u64) -> Option<usize> {
         if !self.synced || self.lines.is_empty() {
             return None;
@@ -54,11 +54,11 @@ impl Lyrics {
             && adjusted_pos >= end_ms
         {
             match self.lines.get(active_idx + 1) {
-                // Explicit truncation before a long instrumental gap.
+                // 在较长器乐间奏前的显式截断。
                 Some(next) if next.start_ms.saturating_sub(end_ms) >= INTERLUDE_GAP_MS => {
                     return None;
                 }
-                // Explicit end marker on the final line (outro).
+                // 末行的显式结束标记（尾奏）。
                 None => return None,
                 _ => {}
             }
@@ -67,15 +67,15 @@ impl Lyrics {
     }
 }
 
-/// Parses an LRC string into sorted, end-time-filled lyric lines.
+/// 将 LRC 字符串解析为按时间排序并补全结束时间的歌词行。
 ///
-/// Supports:
-/// - Multiple timestamps per line: `[00:12.34][01:02.00]歌词`
-/// - `[mm:ss]`, `[mm:ss.x]`, `[mm:ss.xx]`, `[mm:ss.xxx]`, and `[mm:ss:xx]`
-/// - `[offset:+/-ms]` (positive shifts lyrics earlier)
-/// - Preserves body brackets like `[Chorus]` or `[和声]`
-/// - Uses empty timed lines (e.g. `[02:15.00]`) as `end_ms` cutoffs for interludes
-/// - Merges bilingual lines sharing the same timestamp with `\n`
+/// 支持：
+/// - 单行多时间戳：`[00:12.34][01:02.00]歌词`
+/// - `[mm:ss]`、`[mm:ss.x]`、`[mm:ss.xx]`、`[mm:ss.xxx]` 及 `[mm:ss:xx]`
+/// - `[offset:+/-ms]`（正值使歌词提前）
+/// - 保留正文方括号，如 `[Chorus]` 或 `[和声]`
+/// - 将空时间戳行（如 `[02:15.00]`）作为间奏的 `end_ms` 截断点
+/// - 使用 `\n` 合并共享同一时间戳的双语歌词行
 pub(crate) fn parse_lrc(input: &str) -> Vec<LyricLine> {
     let mut offset_ms: i64 = 0;
     let mut raw_entries: Vec<(u64, String)> = Vec::new();
@@ -105,13 +105,13 @@ pub(crate) fn parse_lrc(input: &str) -> Vec<LyricLine> {
             } else if is_lrc_metadata_tag(tag) {
                 rest = &rest[close_idx + 1..];
             } else {
-                // Non-timestamp, non-metadata bracket (e.g. `[Chorus]`, `[和声]`): keep as lyric body.
+                // 非时间戳且非元数据的方括号（如 `[Chorus]`、`[和声]`）：保留为歌词正文。
                 break;
             }
         }
 
         if timestamps.is_empty() {
-            // Metadata or plain non-timed line.
+            // 元数据行或无时间戳的纯文本行。
             continue;
         }
 
@@ -136,7 +136,7 @@ pub(crate) fn parse_lrc(input: &str) -> Vec<LyricLine> {
         .into_iter()
         .map(|(ts, text)| (shift(ts), text))
         .collect();
-    // Stable sort preserves original ordering for same-timestamp bilingual lines.
+    // 稳定排序以保留同时间戳双语歌词的原始顺序。
     shifted_entries.sort_by_key(|(ts, _)| *ts);
 
     let mut lines: Vec<LyricLine> = Vec::with_capacity(shifted_entries.len());
@@ -252,7 +252,7 @@ fn parse_lrc_timestamp(tag: &str) -> Option<u64> {
         .checked_add(millis)
 }
 
-/// Converts unsynced plain lyrics text into lines with `start_ms = 0`.
+/// 将非同步纯文本歌词转换为 `start_ms = 0` 的歌词行。
 pub(crate) fn from_plain_text(input: &str) -> Vec<LyricLine> {
     input
         .lines()
@@ -266,7 +266,7 @@ pub(crate) fn from_plain_text(input: &str) -> Vec<LyricLine> {
         .collect()
 }
 
-/// Parses a Bilibili subtitle JSON body (`{ "body": [{ "from", "to", "content" }] }`).
+/// 解析 B站字幕 JSON 正文（`{ "body": [{ "from", "to", "content" }] }`）。
 pub(crate) fn from_bili_subtitle(json: &str) -> Result<Vec<LyricLine>> {
     #[derive(Deserialize)]
     struct RawSubtitleBody {
@@ -316,9 +316,9 @@ fn secs_f64_to_ms(secs: f64) -> u64 {
     }
 }
 
-/// Guard against Bilibili `player/wbi/v2` occasionally returning subtitles from another video.
+/// 防止 B站 `player/wbi/v2` 偶发返回其他视频字幕的保护校验。
 ///
-/// Rejects subtitles whose final timestamp exceeds the track duration by more than 30 seconds.
+/// 拒绝末尾时间戳超出曲目时长 30 秒以上的字幕。
 pub(crate) fn subtitle_duration_matches(lines: &[LyricLine], track_duration_secs: u64) -> bool {
     if track_duration_secs == 0 || lines.is_empty() {
         return true;
@@ -458,18 +458,18 @@ mod tests {
         assert_eq!(lyrics.line_index_at(20_000), Some(2));
         assert_eq!(lyrics.line_index_at(99_000), Some(2));
 
-        // Positive offset shifts lyrics earlier (appear 500ms sooner).
+        // 正向偏移使歌词提前 500ms 显示。
         lyrics.offset_ms = 500;
         assert_eq!(lyrics.line_index_at(4_499), None);
         assert_eq!(lyrics.line_index_at(4_500), Some(0));
         assert_eq!(lyrics.line_index_at(9_500), Some(1));
 
-        // Negative offset delays lyrics by 500ms.
+        // 负向偏移使歌词延迟 500ms 显示。
         lyrics.offset_ms = -500;
         assert_eq!(lyrics.line_index_at(5_499), None);
         assert_eq!(lyrics.line_index_at(5_500), Some(0));
 
-        // Unsynced lyrics never return an active index.
+        // 非同步歌词永远不返回高亮行索引。
         lyrics.synced = false;
         assert_eq!(lyrics.line_index_at(10_000), None);
     }
@@ -509,11 +509,11 @@ mod tests {
         };
         assert_eq!(lyrics.line_index_at(12_000), Some(0));
         assert_eq!(lyrics.line_index_at(19_999), Some(1));
-        // Interlude between 20_000 and 45_000 clears active highlight.
+        // 20_000 至 45_000 之间的间奏应清除当前高亮。
         assert_eq!(lyrics.line_index_at(20_000), None);
         assert_eq!(lyrics.line_index_at(35_000), None);
         assert_eq!(lyrics.line_index_at(45_000), Some(2));
-        // Outro after explicit final break clears highlight.
+        // 显式末行截断后的尾奏应清除高亮。
         assert_eq!(lyrics.line_index_at(50_000), None);
     }
 }

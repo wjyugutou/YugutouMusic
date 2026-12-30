@@ -45,19 +45,19 @@ import { RELEASES_URL, UpdaterController, type UpdaterPhase } from "./updater";
 export type { StorageBackend };
 
 export interface CreateStoreOptions {
-  /** Pre-read JSON from top-level `await Storage.getItem(STORAGE_KEY)`. */
+  /** 顶层通过 `await Storage.getItem(STORAGE_KEY)` 预读取的原始 JSON。 */
   preloadedRaw?: string | null;
-  /** When true, starts unhydrated (`hydrated = false`) until `hydrateFromStorage()` finishes. */
+  /** 为 true 时以未水合状态（`hydrated = false`）启动，直至 `hydrateFromStorage()` 完成。 */
   deferHydration?: boolean;
-  /** Skip network/media startup side effects (useful in headless unit tests). */
+  /** 跳过启动时的网络与媒体副作用（适用于无头单元测试）。 */
   skipStartupSideEffects?: boolean;
-  /** Skip initial `setColorScheme` call when already applied pre-mount in `App.tsx`. */
+  /** 若已在 `App.tsx` 挂载前设置过主题，则跳过初始 `setColorScheme` 调用。 */
   skipInitialColorScheme?: boolean;
-  /** Injectable storage backend (defaults to NSH `Storage`). */
+  /** 可注入的存储后端（默认使用 NSH `Storage`）。 */
   storage?: StorageBackend;
 }
 
-/** Central reactive store aggregating signals, `MusicEngine`, `PlayQueue`, and sub-controllers. */
+/** 全局响应式状态中心，聚合 signals、`MusicEngine`、`PlayQueue` 与各子控制器。 */
 export class AppStore {
   readonly ui = new UiState();
   readonly engine: MusicEngine;
@@ -170,7 +170,7 @@ export class AppStore {
     return this.persistence.hydrated;
   }
 
-  /** Asynchronously hydrates config from `Storage` and unlocks `persist()` afterwards. */
+  /** 从 `Storage` 异步水合恢复配置，并在完成后解锁 `persist()`。 */
   async hydrateFromStorage(loadInitialFolder = true): Promise<void> {
     const cfg = await this.persistence.hydrate();
     if (cfg) {
@@ -198,7 +198,7 @@ export class AppStore {
     }));
   }
 
-  /** Persists state to `Storage`. Strictly no-op until `hydrated === true`. */
+  /** 将状态持久化到 `Storage`；在 `hydrated === true` 之前严格空操作。 */
   persist(): void {
     this.persistence.persist(this.snapshotConfig());
   }
@@ -307,7 +307,7 @@ export class AppStore {
     try {
       setColorScheme(themeModeToColorScheme(mode));
     } catch {
-      // Safe fallback in environments where colorScheme cannot be set.
+      // 在不支持设置 colorScheme 的环境中安全忽略。
     }
   }
 

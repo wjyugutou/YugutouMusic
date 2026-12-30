@@ -20,7 +20,7 @@ export interface TrackRowProps {
   onTrackPressed?: (track: TrackDto) => void;
 }
 
-/** Car cockpit track row: no cover thumb, large legible typography for driving glanceability. */
+/** 车机曲目行：无封面缩略图，采用大号易读排版以便驾驶时一瞥识别。 */
 export function CarTrackRow(props: TrackRowProps) {
   const p = () => palette();
   return (
@@ -119,7 +119,7 @@ export function CarTrackRow(props: TrackRowProps) {
   );
 }
 
-/** Mobile track row: no index column, flat bottom divider, cache badge placed below title. */
+/** 移动端曲目行：无序号列、扁平底部分割线，缓存徽章置于标题下方。 */
 export function MobileTrackRow(props: TrackRowProps) {
   const p = () => palette();
   return (
@@ -231,7 +231,7 @@ export function MobileTrackRow(props: TrackRowProps) {
   );
 }
 
-/** Desktop table row: strict 4-column alignment, flat divider, left cyan accent bar. */
+/** 桌面端表格行：严格 4 列对齐、扁平分割线，带左侧青色高亮指示条。 */
 export function DesktopTrackRow(props: TrackRowProps) {
   const p = () => palette();
   return (

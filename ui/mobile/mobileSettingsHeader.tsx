@@ -11,8 +11,8 @@ export interface MobileSettingsHeaderProps {
 }
 
 /**
- * Sticky Mobile Contextual Header (no window controls on Android, no duplicate back buttons).
- * On desktop hosts (dev preview), appends minimal window drag & control buttons.
+ * 移动端吸顶上下文顶栏（Android 端无窗口控制按钮，且不显示重复返回键）。
+ * 桌面宿主（开发预览）下会在右侧追加最小化窗口拖拽与控制按钮。
  */
 export function MobileSettingsHeader(props: MobileSettingsHeaderProps) {
   const p = () => palette();
@@ -133,7 +133,7 @@ export function MobileSettingsHeader(props: MobileSettingsHeaderProps) {
   );
 }
 
-/** Shared section header row inside mobile settings cards. */
+/** 移动端设置卡片内共用的分区标题行。 */
 export function MobileSectionHeader(props: { icon: IconName; title: string; right: JSX.Element }) {
   const p = () => palette();
   return (
@@ -149,7 +149,7 @@ export function MobileSectionHeader(props: { icon: IconName; title: string; righ
   );
 }
 
-/** Chamfered selectable option chip for mobile theme & 2x2 display mode grids. */
+/** 用于移动端主题与 2x2 显示模式网格的切角可选胶囊项。 */
 export function MobileOptionChip(props: {
   label: string;
   icon?: IconName;

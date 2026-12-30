@@ -13,12 +13,12 @@ use crate::error::{ApmError, Result};
 use crate::http::MEDIA_CHUNK_IDLE_TIMEOUT;
 use crate::models::Track;
 
-/// Default maximum disk budget for cached audio files (2 GiB).
+/// 音频缓存文件的默认磁盘容量上限（2 GiB）。
 pub const DEFAULT_MAX_CACHE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 
 const AUDIO_EXTENSIONS: &[&str] = &["flac", "m4a", "mp4", "mp3"];
 
-/// Statistics for the local audio cache directory.
+/// 本地音频缓存目录的统计信息。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct CacheStats {
     pub file_count: usize,
@@ -98,13 +98,13 @@ impl AudioCache {
         self.max_bytes
     }
 
-    /// Computes the canonical cache stem key for `(bvid, cid)`.
+    /// 计算 `(bvid, cid)` 对应的规范缓存文件主名键。
     pub fn cache_key(bvid: &str, cid: u64) -> String {
         sanitize_stem(bvid, cid)
     }
 
-    /// Scans the cache directory once and returns all cached audio keys (`{bvid}_{cid}`),
-    /// matching [`Self::cache_key`], for O(1) in-memory membership checks in the UI.
+    /// 扫描缓存目录一次并返回所有已缓存音频键（`{bvid}_{cid}`），
+    /// 与 [`Self::cache_key`] 格式一致，便于 UI 在内存中做 O(1) 存在性查询。
     pub fn list_cached_keys(&self) -> HashSet<String> {
         let mut keys = HashSet::new();
         let Ok(entries) = std::fs::read_dir(&self.root) else {
@@ -129,7 +129,7 @@ impl AudioCache {
         keys
     }
 
-    /// Returns an existing non-empty cached audio file for `(bvid, cid)`, if present.
+    /// 若存在非空的 `(bvid, cid)` 本地音频缓存文件，则返回其路径。
     pub fn cached_path(&self, bvid: &str, cid: u64) -> Option<PathBuf> {
         let stem = sanitize_stem(bvid, cid);
         for ext in AUDIO_EXTENSIONS {
@@ -144,8 +144,8 @@ impl AudioCache {
         None
     }
 
-    /// Evicts oldest cached audio files (by modification time) until total cache size is
-    /// within `max_bytes`, never deleting `protected_stem`.
+    /// 按修改时间从旧到新淘汰缓存音频文件，直至总大小不超过 `max_bytes`，
+    /// 且始终跳过 `protected_stem`。
     pub fn evict_if_needed(&self, protected_stem: Option<&str>) -> usize {
         let Some(limit) = self.max_bytes else {
             return 0;
@@ -212,14 +212,13 @@ impl AudioCache {
         evicted
     }
 
-    /// Ensures the track's audio stream is cached locally and returns its `file://` URI
-    /// and quality label.
+    /// 确保曲目音频流已缓存到本地，并返回本地路径、`file://` URI 及音质标签。
     pub async fn ensure_track_playable(
         &self,
         client: &BiliClient,
         track: &Track,
     ) -> Result<(PathBuf, String, String)> {
-        // Fast path: check existing cache, preserving backward compatibility for legacy `cid == 0` files.
+        // 快速路径：检查已有缓存，同时兼容旧版 `cid == 0` 缓存文件。
         if let Some(existing) = self.cached_path(&track.bvid, track.cid) {
             return cached_hit_result(existing);
         }
@@ -233,8 +232,8 @@ impl AudioCache {
 
         let stem = sanitize_stem(&track.bvid, resolved_cid);
 
-        // Single-flight deduplication: concurrent callers for the same `(bvid, resolved_cid)`
-        // wait for the active leader download and reuse the resulting cached file.
+        // Single-flight 去重：同一 `(bvid, resolved_cid)` 的并发请求
+        // 等待当前领头下载完成并复用生成的缓存文件。
         let _flight_guard = loop {
             if let Some(existing) = self.cached_path(&track.bvid, resolved_cid) {
                 return cached_hit_result(existing);
@@ -359,7 +358,7 @@ impl AudioCache {
         Err(last_err.unwrap_or_else(|| ApmError::NoAudioStream("所有 CDN 节点均下载失败".into())))
     }
 
-    /// Computes cached file count and total size in bytes.
+    /// 统计已缓存的文件数量与总字节数。
     pub fn stats(&self) -> CacheStats {
         let mut stats = CacheStats::default();
         let Ok(entries) = std::fs::read_dir(&self.root) else {
@@ -380,7 +379,7 @@ impl AudioCache {
         stats
     }
 
-    /// Clears all cached audio files.
+    /// 清空所有已缓存的音频文件。
     pub fn clear(&self) -> Result<usize> {
         let Ok(entries) = std::fs::read_dir(&self.root) else {
             return Ok(0);
@@ -413,7 +412,7 @@ pub(crate) fn sanitize_stem(bvid: &str, cid: u64) -> String {
     format!("{clean_bv}_{cid}")
 }
 
-/// Converts a local filesystem path into a canonical `file://` URI across Windows & Unix.
+/// 将本地文件系统路径跨平台（Windows 与 Unix）转换为规范的 `file://` URI。
 pub(crate) fn path_to_file_uri(path: &Path) -> Result<String> {
     let abs = if path.is_absolute() {
         path.to_path_buf()
@@ -438,7 +437,7 @@ mod tests {
         assert!(cache.cached_path("BV1xx411c7mD", 1001).is_none());
         let file = dir.join("BV1xx411c7mD_1001.m4a");
         std::fs::write(&file, b"fake-m4a-data").unwrap();
-        // Partial and empty files must be ignored by `list_cached_keys`.
+        // `list_cached_keys` 必须忽略未完成的 `.part` 文件和空文件。
         std::fs::write(dir.join("BV1partial_2.m4a.deadbeef.part"), b"partial").unwrap();
         std::fs::write(dir.join("BV1empty_3.flac"), b"").unwrap();
 
@@ -489,7 +488,7 @@ mod tests {
         std::thread::sleep(std::time::Duration::from_millis(25));
         std::fs::write(&f3, vec![3u8; 15]).unwrap();
 
-        // Total = 35 > 25; protect `BV1old_1` so `BV1mid_2` is evicted instead.
+        // 总大小 35 > 25；保护 `BV1old_1`，因此应改为淘汰 `BV1mid_2`。
         let evicted = cache.evict_if_needed(Some("BV1old_1"));
         assert_eq!(evicted, 1);
         assert!(f1.exists());
@@ -577,7 +576,7 @@ mod tests {
                     let _ = stream.write_all(resp.as_bytes());
                 } else if path == "/cdn/truncated.m4s" {
                     bad_srv.fetch_add(1, Ordering::SeqCst);
-                    // Advertise 100 bytes but send only 20 bytes and close socket -> must reject & clean .part.
+                    // 声明 100 字节但仅发送 20 字节后断开连接，应拒绝并清理 `.part` 文件。
                     let resp = "HTTP/1.1 200 OK\r\nContent-Length: 100\r\nConnection: close\r\n\r\n12345678901234567890";
                     let _ = stream.write_all(resp.as_bytes());
                 } else if path == "/cdn/complete.m4s" {
@@ -614,11 +613,11 @@ mod tests {
         assert_eq!(p1.file_name().unwrap().to_str().unwrap(), "BV1sf_9001.m4a");
         assert_eq!(std::fs::metadata(&p1).unwrap().len(), 64);
 
-        // Single-flight ensures only 1 leader ran through the truncated primary -> complete backup.
+        // Single-flight 确保仅有 1 个领头任务经历截断主节点并回退到完整备用节点。
         assert_eq!(bad_cdn_hits.load(Ordering::SeqCst), 1);
         assert_eq!(good_cdn_hits.load(Ordering::SeqCst), 1);
 
-        // No residual `.part` files left behind.
+        // 不应残留任何 `.part` 临时文件。
         let part_files: Vec<_> = std::fs::read_dir(&dir)
             .unwrap()
             .flatten()
@@ -637,7 +636,7 @@ mod tests {
         std::fs::write(&legacy, b"legacy-flac-bytes").unwrap();
 
         let cache = AudioCache::new(&dir);
-        // Unreachable base proves zero network requests occur on legacy hit.
+        // 使用不可达地址证明命中旧缓存时不会发起任何网络请求。
         let client = BiliClient::with_test_api_base("http://127.0.0.1:1");
         let track = sample_track("BV1legacy", 0);
         let (path, uri, label) = cache.ensure_track_playable(&client, &track).await.unwrap();

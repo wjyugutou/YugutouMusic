@@ -1,6 +1,6 @@
 use thiserror::Error;
 
-/// Unified error type for `yugutou-music-core`.
+/// `yugutou-music-core` 的统一错误类型。
 #[derive(Debug, Error)]
 pub enum ApmError {
     #[error("网络请求失败: {0}")]
@@ -29,12 +29,12 @@ pub enum ApmError {
 }
 
 impl ApmError {
-    /// Returns true if the error indicates missing or expired Bilibili login credentials.
+    /// 当错误表示 B站登录凭据缺失或已过期时返回 `true`。
     pub fn is_auth_expired(&self) -> bool {
         matches!(self, Self::LoginRequired | Self::BiliApi { code: -101, .. })
     }
 
-    /// Returns true if the error indicates Bilibili/HTTP rate limiting or risk-control throttling.
+    /// 当错误表示 B站或 HTTP 触发限流/风控节流时返回 `true`。
     pub fn is_rate_limited(&self) -> bool {
         match self {
             Self::BiliApi {
@@ -45,7 +45,7 @@ impl ApmError {
         }
     }
 
-    /// Returns true if Bilibili rejected the WBI signature (expired mixin key or risk check).
+    /// 当 B站拒绝 WBI 签名（mixin key 过期或风控校验）时返回 `true`。
     pub fn is_wbi_rejected(&self) -> bool {
         matches!(
             self,
@@ -56,7 +56,7 @@ impl ApmError {
         )
     }
 
-    /// Returns true if the failure is transient and safe to retry.
+    /// 当错误属于瞬时故障且可安全重试时返回 `true`。
     pub fn is_retryable(&self) -> bool {
         match self {
             Self::Http(err) => {

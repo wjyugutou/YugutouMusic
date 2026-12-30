@@ -11,8 +11,8 @@ import type { AppStore } from "../store";
 import { trackDisplayTitle } from "../theme/format";
 
 /**
- * Monochrome negative-space fishbone play emblem SVG for system tray.
- * Uses `data:image/svg+xml` template icon so OS taskbars/menu bars tint it automatically.
+ * 系统托盘使用的单色负空间鱼骨播放徽标 SVG。
+ * 采用 `data:image/svg+xml` 模板图标，便于操作系统任务栏/菜单栏自动着色。
  */
 const TRAY_ICON_DATA_URL =
   "data:image/svg+xml," +
@@ -43,8 +43,8 @@ const ICON_CLOSE = menuIconDataUrl(
 );
 
 /**
- * Handles `<Window closeOnPress={false} onClosePress={...}>`:
- * hides the main window to the system tray on normal close, or quits on OS shutdown/logout.
+ * 处理 `<Window closeOnPress={false} onClosePress={...}>`：
+ * 普通关闭时将主窗口隐藏至系统托盘，系统关机/注销时直接退出应用。
  */
 export function handleWindowClosePress(reason: CloseReason, win: WindowRef | null): void {
   if (!platform.desktop) {
@@ -58,9 +58,9 @@ export function handleWindowClosePress(reason: CloseReason, win: WindowRef | nul
 }
 
 /**
- * Installs Windows/macOS/Linux desktop tray menu, explicit quit mode, and reopen/quit listeners.
- * Safe no-op on Android / mobile platforms.
- * Returns a cleanup callback to detach listeners and remove the tray icon.
+ * 在 Windows/macOS/Linux 桌面端注册系统托盘菜单、显式退出模式及重开/退出监听。
+ * 在 Android / 移动端上安全空操作。
+ * 返回用于解绑监听器并移除托盘图标的清理回调。
  */
 export function setupDesktopTray(store: AppStore, windowRef?: WindowRef | null): () => void {
   if (!platform.desktop) {
@@ -147,7 +147,7 @@ export function setupDesktopTray(store: AppStore, windowRef?: WindowRef | null):
     try {
       Tray.set(null);
     } catch {
-      // Ignore during teardown.
+      // 销毁阶段忽略异常。
     }
   };
 }

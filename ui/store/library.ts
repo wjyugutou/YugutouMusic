@@ -12,7 +12,7 @@ function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-/** Manages favorite folders, progressive paginated loading, search filtering, and multi-P expansion. */
+/** 管理收藏夹、渐进式分页加载、搜索过滤以及多 P 合集展开。 */
 export class LibraryController {
   private folderLoadGeneration = 0;
 

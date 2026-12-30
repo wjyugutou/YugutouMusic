@@ -4,8 +4,8 @@ import { RADIUS_DEFAULT, RADIUS_SM } from "./tokens";
 const ZERO_EDGES: Edges = { top: 0, right: 0, bottom: 0, left: 0 };
 
 /**
- * Returns system safe-area insets (status bar, notch, gesture bar) on mobile/car devices
- * and zero on desktop frameless windows.
+ * 移动端/车机端返回系统安全区边距（状态栏、刘海屏、手势条），
+ * 桌面无边框窗口返回零边距。
  */
 export function surfaceSafeArea(): Edges {
   return platform.desktop ? ZERO_EDGES : safeArea();
@@ -205,7 +205,7 @@ export function layoutModeLabel(mode: LayoutMode): string {
   }
 }
 
-/** Resolves `Auto` into a concrete `EffectiveLayout` given window dimensions and desktop flag. */
+/** 根据窗口尺寸与桌面端标志，将 `Auto` 解析为具体的 `EffectiveLayout`。 */
 export function resolveLayoutMode(
   mode: LayoutMode,
   width: number,

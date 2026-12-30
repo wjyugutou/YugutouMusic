@@ -26,7 +26,7 @@ import {
   stateTransition,
 } from "../theme/tokens";
 
-/** Traces a 6-sided diagonal-chamfered Cyber-HUD hexagon (top-left & bottom-right 45° cuts). */
+/** 绘制左上与右下 45° 对角切角的六边形 Cyber-HUD 路径。 */
 export function drawChamferPolygon(
   cx: CanvasRenderingContext2D,
   width: number,
@@ -82,7 +82,7 @@ export interface TacticalBadgeProps {
   onPress?: () => void;
 }
 
-/** Compact monospace Cyber-HUD badge (`多P`, `Hi-Res`, `NEW RELEASE`, `已缓存`). */
+/** 紧凑等宽 Cyber-HUD 徽章（`多P`、`Hi-Res`、`NEW RELEASE`、`已缓存`）。 */
 export function TacticalBadge(props: TacticalBadgeProps) {
   const p = () => palette();
   const colors = () => {
@@ -142,7 +142,7 @@ export interface ChamferButtonProps {
   accessibilityLabel?: string;
 }
 
-/** Industrial 45-degree chamfered tactical action button with subtle primary glow. */
+/** 工业风 45° 切角战术操作按钮，带轻微主色光晕。 */
 export function ChamferButton(props: ChamferButtonProps) {
   const variant = () => props.variant ?? "secondary";
   const sz = () => props.size ?? "md";
@@ -237,7 +237,7 @@ export interface ChamferCardProps {
   children?: JSX.Element;
 }
 
-/** Cyber-HUD panel card with real 45-degree chamfered fill and 1px border rendered via `<Canvas>`. */
+/** 通过 `<Canvas>` 绘制真实 45° 切角填充与 1px 描边的 Cyber-HUD 卡片。 */
 export function ChamferCard(props: ChamferCardProps) {
   const cut = () => props.chamfer ?? CHAMFER_LG;
 
@@ -282,7 +282,7 @@ export interface HudCoverFrameProps {
   showCrosshairs?: boolean;
 }
 
-/** Album art container with optional Cyber-HUD corner crosshair brackets. */
+/** 专辑封面容器，可选配 Cyber-HUD 四角准星角标。 */
 export function HudCoverFrame(props: HudCoverFrameProps) {
   const p = () => palette();
   const hasImage = () => Boolean(props.src && props.src.length > 0);
@@ -330,19 +330,19 @@ export function HudCoverFrame(props: HudCoverFrameProps) {
             cx.strokeStyle = p().primary;
             cx.lineWidth = 2;
             cx.beginPath();
-            // Top-left
+            // 左上角
             cx.moveTo(2, cornerLen);
             cx.lineTo(2, 2);
             cx.lineTo(cornerLen, 2);
-            // Top-right
+            // 右上角
             cx.moveTo(s - cornerLen, 2);
             cx.lineTo(s - 2, 2);
             cx.lineTo(s - 2, cornerLen);
-            // Bottom-left
+            // 左下角
             cx.moveTo(2, s - cornerLen);
             cx.lineTo(2, s - 2);
             cx.lineTo(cornerLen, s - 2);
-            // Bottom-right
+            // 右下角
             cx.moveTo(s - cornerLen, s - 2);
             cx.lineTo(s - 2, s - 2);
             cx.lineTo(s - 2, s - cornerLen);
@@ -355,8 +355,8 @@ export function HudCoverFrame(props: HudCoverFrameProps) {
 }
 
 /**
- * 3-bar EQ spectrum indicator for Desktop & Mobile active tracks.
- * Respects OS `reduceMotion`; NEVER used in Car driving HUD.
+ * 桌面端与移动端当前播放曲目使用的 3 柱 EQ 频谱指示器。
+ * 遵循系统 `reduceMotion` 设置；严禁用于车机驾驶 HUD。
  */
 export function EqBarsIndicator(props: { active: () => boolean; size?: number }) {
   const sz = props.size ?? 14;
@@ -441,7 +441,7 @@ export function EqBarsIndicator(props: { active: () => boolean; size?: number })
   );
 }
 
-/** High-contrast QR code renderer driven directly by `QrMatrixDto` row dark-runs. */
+/** 直接基于 `QrMatrixDto` 行暗区游程渲染的高对比度二维码组件。 */
 export function QrCodeCanvas(props: { matrix: QrMatrixDto; size: number }) {
   return (
     <Canvas
@@ -451,7 +451,7 @@ export function QrCodeCanvas(props: { matrix: QrMatrixDto; size: number }) {
         const quiet = 2;
         const totalModules = props.matrix.width + quiet * 2;
         const cell = props.size / totalModules;
-        // High-contrast light backing for reliable camera scanning in both themes
+        // 高对比度浅色底衬，确保深浅双主题下均可稳定扫码
         cx.fillStyle = p.scheme === "dark" ? p.onSurface : p.surfacePanel;
         cx.fillRect(0, 0, props.size, props.size);
         cx.fillStyle = p.scheme === "dark" ? p.surface : p.onSurface;

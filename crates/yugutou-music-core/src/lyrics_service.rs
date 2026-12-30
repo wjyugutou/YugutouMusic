@@ -5,13 +5,13 @@ use crate::lyrics::{LyricSource, Lyrics, subtitle_duration_matches};
 use crate::lyrics_cache::{LyricsCache, LyricsCacheEntry};
 use crate::models::Track;
 
-/// Coordinates local cache, Bilibili CC/AI subtitles, and LRCLIB search.
+/// 协调本地缓存、B站 CC/AI 字幕与 LRCLIB 搜索。
 ///
-/// Resolution priority:
-/// 1. Bilibili manual CC subtitle
-/// 2. LRCLIB synced lyrics
-/// 3. Bilibili AI subtitle
-/// 4. LRCLIB plain text lyrics
+/// 解析优先级：
+/// 1. B站人工 CC 字幕
+/// 2. LRCLIB 同步歌词
+/// 3. B站 AI 字幕
+/// 4. LRCLIB 纯文本歌词
 #[derive(Clone)]
 pub struct LyricsService {
     lrclib: LrclibClient,
@@ -39,9 +39,9 @@ impl LyricsService {
         self.cache.clear()
     }
 
-    /// Resolves lyrics using local cache first, fetching online only on cache miss.
+    /// 优先使用本地缓存解析歌词，仅在未命中时联网获取。
     ///
-    /// When `track.cid == 0`, resolves the real `cid` first so cache keys never drift.
+    /// 当 `track.cid == 0` 时先解析真实 `cid`，避免缓存键漂移。
     pub async fn resolve(&self, client: &BiliClient, track: &Track) -> Result<Option<Lyrics>> {
         let resolved_cid = client.resolve_cid(&track.bvid, track.cid).await?;
         match self.cache.get(&track.bvid, resolved_cid) {
@@ -51,7 +51,7 @@ impl LyricsService {
         }
     }
 
-    /// Bypasses local cache and re-fetches lyrics from remote sources.
+    /// 跳过本地缓存并从远端重新获取歌词。
     pub async fn refresh(&self, client: &BiliClient, track: &Track) -> Result<Option<Lyrics>> {
         let resolved_cid = client.resolve_cid(&track.bvid, track.cid).await?;
         self.fetch_and_cache(client, track, resolved_cid).await
@@ -63,8 +63,8 @@ impl LyricsService {
         track: &Track,
         resolved_cid: u64,
     ) -> Result<Option<Lyrics>> {
-        // Fetch Bilibili subtitle metadata and LRCLIB search results concurrently,
-        // then adjudicate strictly by priority.
+        // 并发获取 B站字幕元数据与 LRCLIB 搜索结果，
+        // 随后严格按优先级裁定。
         let (bili_res, lrclib_res) = tokio::join!(
             client.fetch_subtitle_tracks(&track.bvid, resolved_cid),
             self.lrclib.search_pair(track),
@@ -94,7 +94,7 @@ impl LyricsService {
 
         let (manual_sub, ai_sub) = pick_subtitle_tracks(&subtitle_tracks);
 
-        // 1. Bilibili manual CC subtitle
+        // 1. B站人工 CC 字幕
         if let Some(sub) = manual_sub {
             match client.fetch_subtitle_body(&sub.subtitle_url).await {
                 Ok(lines)
@@ -123,13 +123,13 @@ impl LyricsService {
             }
         }
 
-        // 2. LRCLIB synced lyrics
+        // 2. LRCLIB 同步歌词
         if let Some(lyrics) = lrclib_synced {
             let _ = self.cache.put(&track.bvid, resolved_cid, &lyrics);
             return Ok(Some(lyrics));
         }
 
-        // 3. Bilibili AI subtitle
+        // 3. B站 AI 字幕
         if let Some(sub) = ai_sub {
             match client.fetch_subtitle_body(&sub.subtitle_url).await {
                 Ok(lines)
@@ -158,13 +158,13 @@ impl LyricsService {
             }
         }
 
-        // 4. LRCLIB plain text lyrics
+        // 4. LRCLIB 纯文本歌词
         if let Some(lyrics) = lrclib_plain {
             let _ = self.cache.put(&track.bvid, resolved_cid, &lyrics);
             return Ok(Some(lyrics));
         }
 
-        // Never poison the 7-day `.none` cache when any upstream source failed with a network/API error.
+        // 当任意上游出现网络或接口错误时，绝不写入 7 天 `.none` 缓存，防止缓存污染。
         if let Some(err) = remote_err {
             return Err(err);
         }
@@ -237,7 +237,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("apm_lyrics_err_{}", fastrand::u64(..)));
         let cache = LyricsCache::new(&dir);
 
-        // Return 500 from both mock Bilibili and mock LRCLIB to simulate outage.
+        // 让模拟 B站与模拟 LRCLIB 均返回 500，以模拟服务不可用。
         let bili_base = spawn_server(4, |_| (500, r#"{"code":-500,"message":"err"}"#.into()));
         let lrc_base = spawn_server(4, |_| (500, "server error".into()));
 
@@ -248,7 +248,7 @@ mod tests {
         let track = sample_track("BV1err", 1001);
         let res = svc.resolve(&bili, &track).await;
         assert!(res.is_err());
-        // Must remain Cache Miss (NOT NoneMarker)!
+        // 必须保持缓存未命中（而非 NoneMarker）。
         assert_eq!(cache.get("BV1err", 1001), LyricsCacheEntry::Miss);
 
         let _ = std::fs::remove_dir_all(&dir);

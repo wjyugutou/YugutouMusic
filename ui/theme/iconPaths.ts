@@ -1,8 +1,8 @@
-/** Brand logo SVG path: negative-space fishbone play emblem (512x512). */
+/** 品牌 Logo SVG 路径：512x512 负空间鱼骨播放徽标。 */
 export const BRAND_PLAY_PATH =
   "M 120 112 C 120 92 142 80 160 90 L 414 234 C 432 244 432 268 414 278 L 160 422 C 142 432 120 420 120 400 Z";
 
-/** All 55 Material Symbols 24x24 vector paths ported 1:1 from `src/icons.rs`. */
+/** 从 `src/icons.rs` 1:1 移植的全部 55 个 Material Symbols 24x24 矢量路径。 */
 export const ICON_PATHS = {
   GraphicEq:
     "M7 18h2V6H7v12zm4 4h2V2h-2v20zm-8-8h2v-4H3v4zm12 4h2V6h-2v12zm4-8v4h2v-4h-2z",

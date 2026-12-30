@@ -1,7 +1,7 @@
 import type { TrackDto } from "yugutou-music-native";
 import type { PlayMode } from "./config";
 
-/** Maximum number of previously played track indices retained for `prev()` backtracking. */
+/** 供 `prev()` 回溯保留的历史播放索引上限。 */
 export const MAX_HISTORY_LEN = 200;
 
 function randomIntInclusive(maxInclusive: number): number {
@@ -9,10 +9,10 @@ function randomIntInclusive(maxInclusive: number): number {
 }
 
 /**
- * Cross-platform playback queue supporting Sequential, LoopAll, LoopOne,
- * and Fisher-Yates shuffle bag with bounded history backtracking.
+ * 跨平台播放队列，支持 Sequential、LoopAll、LoopOne 及带有限历史回溯的
+ * Fisher-Yates 洗牌袋。
  *
- * 1:1 behavioral port of `crates/yugutou-music-core/src/queue.rs`.
+ * 与 `crates/yugutou-music-core/src/queue.rs` 保持 1:1 行为一致。
  */
 export class PlayQueue {
   private trackList: TrackDto[] = [];
@@ -93,7 +93,7 @@ export class PlayQueue {
     }
   }
 
-  /** Appends newly fetched tracks (deduplicated by `track.id`) without resetting cursor or history. */
+  /** 追加新拉取的曲目（按 `track.id` 去重），不重置当前游标与历史记录。 */
   appendTracks(newTracks: TrackDto[]): void {
     if (newTracks.length === 0) {
       return;
@@ -134,8 +134,8 @@ export class PlayQueue {
   }
 
   /**
-   * Expands or replaces all entries matching `bvid` in-place with `pages`,
-   * preserving `currentIndex`, playback history, and shuffle bag wherever possible.
+   * 原地使用 `pages` 展开或替换匹配 `bvid` 的条目，
+   * 尽可能保留 `currentIndex`、播放历史与洗牌袋顺序。
    */
   replaceBvidTracks(bvid: string, pages: TrackDto[]): void {
     if (pages.length === 0) {
@@ -252,8 +252,8 @@ export class PlayQueue {
   }
 
   /**
-   * Advances to the next track. When `autoAdvance` is true and mode is `LoopOne`,
-   * stays on the current track; manual next (`autoAdvance = false`) advances to the next track.
+   * 切到下一曲：当 `autoAdvance` 为 true 且处于 `LoopOne` 模式时停留在当前曲目，
+   * 手动切歌（`autoAdvance = false`）则前进到下一曲。
    */
   next(autoAdvance: boolean): TrackDto | null {
     const len = this.trackList.length;
@@ -276,7 +276,7 @@ export class PlayQueue {
     } else if (this.playMode === "LoopAll" || this.playMode === "LoopOne") {
       nextIdx = (cur + 1) % len;
     } else {
-      // Shuffle
+      // 随机播放（Shuffle）
       if (len === 1) {
         nextIdx = 0;
       } else {
@@ -299,7 +299,7 @@ export class PlayQueue {
     return this.trackList[nextIdx] ?? null;
   }
 
-  /** Moves to the previous track (uses bounded history first, then shuffle bag / sequential order). */
+  /** 切回上一曲（优先读取有限历史记录，否则按洗牌袋或顺序回退）。 */
   prev(): TrackDto | null {
     const len = this.trackList.length;
     if (len === 0) {
@@ -329,7 +329,7 @@ export class PlayQueue {
     return this.trackList[prevIdx] ?? null;
   }
 
-  /** Filters tracks by song title, raw title, artist, or BVID (case-insensitive). */
+  /** 按歌名、原始标题、UP 主或 BVID 过滤曲目索引（忽略大小写）。 */
   filterIndices(query: string): number[] {
     const q = query.trim().toLowerCase();
     if (q.length === 0) {
@@ -350,7 +350,7 @@ export class PlayQueue {
     return out;
   }
 
-  /** Read-only shuffle state snapshots for unit tests. */
+  /** 仅供单元测试读取的只读洗牌状态快照。 */
   getShuffleOrder(): readonly number[] {
     return this.shuffleOrder;
   }

@@ -29,7 +29,7 @@ fn bili_default_headers() -> HeaderMap {
     headers
 }
 
-/// Builds the Bilibili Web API client with standard anti-hotlink headers and timeouts.
+/// 构建带有标准防盗链请求头和超时配置的 B站 Web API 客户端。
 pub(crate) fn build_bili_api_client() -> reqwest::Client {
     reqwest::Client::builder()
         .default_headers(bili_default_headers())
@@ -39,10 +39,10 @@ pub(crate) fn build_bili_api_client() -> reqwest::Client {
         .expect("failed to build Bilibili API reqwest client")
 }
 
-/// Builds the Bilibili media streaming download client.
+/// 构建 B站媒体流下载客户端。
 ///
-/// Intentionally sets NO global total request timeout so large Hi-Res FLAC downloads
-/// are not cut off at 20s; callers enforce per-chunk idle timeouts instead.
+/// 刻意不设置全局总请求超时，避免较大的 Hi-Res FLAC 下载在 20s 时被截断；
+/// 改由调用方按数据块空闲超时进行控制。
 pub(crate) fn build_bili_media_client() -> reqwest::Client {
     reqwest::Client::builder()
         .default_headers(bili_default_headers())
@@ -51,7 +51,7 @@ pub(crate) fn build_bili_media_client() -> reqwest::Client {
         .expect("failed to build Bilibili media reqwest client")
 }
 
-/// Builds the standalone LRCLIB HTTP client without Bilibili headers.
+/// 构建独立的 LRCLIB HTTP 客户端（不携带 B站请求头）。
 pub(crate) fn build_lrclib_client() -> reqwest::Client {
     let mut headers = HeaderMap::new();
     headers.insert(USER_AGENT, HeaderValue::from_static(LRCLIB_USER_AGENT));
@@ -63,7 +63,7 @@ pub(crate) fn build_lrclib_client() -> reqwest::Client {
         .expect("failed to build LRCLIB reqwest client")
 }
 
-/// Builds the GitHub Releases API client (with system-proxy enabled).
+/// 构建 GitHub Releases API 客户端（启用系统代理）。
 pub(crate) fn build_github_api_client() -> reqwest::Client {
     let mut headers = HeaderMap::new();
     headers.insert(USER_AGENT, HeaderValue::from_static(LRCLIB_USER_AGENT));

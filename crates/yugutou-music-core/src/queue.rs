@@ -2,7 +2,7 @@ use std::collections::{HashSet, VecDeque};
 
 use crate::models::{PlayMode, Track};
 
-/// Maximum number of previously played track indices retained for `prev()` backtracking.
+/// 为 `prev()` 回退保留的已播放曲目索引最大数量。
 pub const MAX_HISTORY_LEN: usize = 200;
 
 /// 支持顺序、循环全部、循环一和 Fisher-Yates 洗牌袋模式的跨平台播放队列.
@@ -82,7 +82,7 @@ impl PlayQueue {
         }
     }
 
-    /// Appends newly fetched tracks (deduplicated by `track.id`) without resetting `current_index` or history.
+    /// 追加新拉取的曲目（按 `track.id` 去重），不重置 `current_index` 与播放历史。
     pub fn append_tracks(&mut self, new_tracks: Vec<Track>) {
         if new_tracks.is_empty() {
             return;
@@ -107,7 +107,7 @@ impl PlayQueue {
             if self.shuffle_order.len() != old_len {
                 self.rebuild_shuffle_order(None, true);
             } else {
-                // Insert new indices randomly into the remaining unplayed portion of the bag.
+                // 将新索引随机插入洗牌袋中尚未播放的剩余区间。
                 for new_idx in old_len..self.tracks.len() {
                     let insert_min = (self.shuffle_pos + 1).min(self.shuffle_order.len());
                     let insert_pos =
@@ -118,8 +118,8 @@ impl PlayQueue {
         }
     }
 
-    /// Expands or replaces all entries matching `bvid` in-place with `pages` (e.g. multi-P expansion),
-    /// preserving `current_index`, playback history, and the shuffle bag wherever possible.
+    /// 用 `pages` 原地展开或替换所有匹配 `bvid` 的条目（如多 P 展开），
+    /// 尽可能保留 `current_index`、播放历史和洗牌袋状态。
     pub fn replace_bvid_tracks(&mut self, bvid: &str, pages: Vec<Track>) {
         if pages.is_empty() {
             return;
@@ -162,13 +162,13 @@ impl PlayQueue {
         let _ = first_pos;
         self.tracks = new_tracks;
 
-        // Remap `current_index`.
+        // 重新映射 `current_index`。
         self.current_index = self
             .current_index
             .and_then(|idx| old_to_new.get(idx).copied().flatten())
             .or_else(|| (!self.tracks.is_empty()).then_some(0));
 
-        // Remap `history` without leaving stale/out-of-bounds indices.
+        // 重新映射 `history`，避免残留失效或越界索引。
         let mut remapped_history = VecDeque::with_capacity(self.history.len());
         for old_idx in self.history.drain(..) {
             if let Some(new_idx) = old_to_new.get(old_idx).copied().flatten()
@@ -179,7 +179,7 @@ impl PlayQueue {
         }
         self.history = remapped_history;
 
-        // Remap `shuffle_order` if active, inserting additional multi-P pages into unplayed tail.
+        // 若随机模式激活则重映射 `shuffle_order`，并将新增多 P 分段插入未播放尾部。
         if self.mode == PlayMode::Shuffle && !self.tracks.is_empty() {
             if self.shuffle_order.is_empty() {
                 self.rebuild_shuffle_order(None, true);
@@ -245,8 +245,8 @@ impl PlayQueue {
         self.select_index(idx)
     }
 
-    /// Advances to the next track. When `auto_advance` is true and mode is `LoopOne`,
-    /// stays on the current track.
+    /// 切换到下一首曲目。当 `auto_advance` 为 true 且处于 `LoopOne` 模式时，
+    /// 保持在当前曲目。
     pub fn next(&mut self, auto_advance: bool) -> Option<&Track> {
         let len = self.tracks.len();
         if len == 0 {
@@ -278,8 +278,8 @@ impl PlayQueue {
                         self.shuffle_pos += 1;
                         self.shuffle_order[self.shuffle_pos]
                     } else {
-                        // Finished one full round: reshuffle a fresh bag ensuring the first
-                        // track of the new round differs from the last track of the previous round.
+                        // 已完成一整轮：重新洗牌并确保新一轮首曲
+                        // 与上一轮末曲不同。
                         self.rebuild_shuffle_order(Some(cur), false);
                         self.shuffle_pos = 0;
                         self.shuffle_order[0]
@@ -293,7 +293,7 @@ impl PlayQueue {
         self.tracks.get(next_idx)
     }
 
-    /// Moves to the previous track (uses bounded history first, then shuffle bag / sequential order).
+    /// 切换到上一首曲目（优先使用有限历史记录，其次按洗牌袋或顺序回退）。
     pub fn prev(&mut self) -> Option<&Track> {
         let len = self.tracks.len();
         if len == 0 {
@@ -326,7 +326,7 @@ impl PlayQueue {
         self.tracks.get(prev_idx)
     }
 
-    /// Filters tracks by song title, raw title, artist, or BVID (case-insensitive).
+    /// 按歌曲标题、原始标题、歌手或 BVID 过滤曲目（不区分大小写）。
     pub fn filter_indices(&self, query: &str) -> Vec<usize> {
         let q = query.trim().to_lowercase();
         if q.is_empty() {

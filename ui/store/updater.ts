@@ -30,7 +30,7 @@ export interface UpdateAvailableInfo {
   readonly notesLines: string[];
   readonly downloadUrl: string;
   readonly canInstallInApp: boolean;
-  /** True when `AppUpdate.shell === true` (code package is already current; only shell lags). */
+  /** 当 `AppUpdate.shell === true` 时为 true（代码包已是最新，仅原生壳版本落后）。 */
   readonly shellOnly: boolean;
 }
 
@@ -79,7 +79,7 @@ export function hasActionableUpdate(phase: UpdaterPhase): boolean {
   return phase.kind === "available" || phase.kind === "readyToInstall";
 }
 
-/** Parses Markdown release notes into clean display lines (up to `maxLines`). */
+/** 将 Markdown 更新日志解析为简洁的展示行（最多 `maxLines` 行）。 */
 export function parseReleaseNotesLines(raw: string, maxLines = 6): string[] {
   const out: string[] = [];
   for (const line of raw.split(/\r?\n/)) {
@@ -93,7 +93,7 @@ export function parseReleaseNotesLines(raw: string, maxLines = 6): string[] {
   return out;
 }
 
-/** Picks the most relevant GitHub Release asset for the current OS. */
+/** 为当前操作系统挑选最匹配的 GitHub Release 产物。 */
 export function pickPlatformAsset(
   assets: readonly ReleaseAssetDto[],
   osName: string = platform.os,
@@ -113,7 +113,7 @@ export function pickPlatformAsset(
   return assets[0] ?? null;
 }
 
-/** Canonical identifier used for `skipped_update_version` matching across package & shell updates. */
+/** 用于在热更包与原生壳更新间统一匹配 `skipped_update_version` 的规范标识。 */
 export function updateSkipKey(version: string, build: number | null, kind: UpdateKind): string {
   const norm = NativeRuntime.normalizeVersion(version);
   return kind === "package" && build !== null ? `${norm}+b${build}` : norm;
@@ -137,10 +137,10 @@ function errorMessage(err: unknown): string {
 }
 
 /**
- * Serial dual-track updater controller:
- * 1. `await checkForPackage({ locale })` (OTA `.nshpkg`)
- * 2. `await checkForUpdate({ locale })` (full native shell / APK)
- * Only `NativeRuntime.fetchLatestGithubRelease` runs in parallel for metadata & fallback.
+ * 串行双轨更新控制器：
+ * 1. `await checkForPackage({ locale })`（OTA `.nshpkg` 热更包）
+ * 2. `await checkForUpdate({ locale })`（完整原生壳 / APK）
+ * 仅 `NativeRuntime.fetchLatestGithubRelease` 并行执行以获取元信息与兜底。
  */
 export class UpdaterController {
   private updaterGeneration = 0;
@@ -178,7 +178,7 @@ export class UpdaterController {
     const lang = untracked(() => locale());
 
     void (async () => {
-      // GitHub release metadata can be fetched concurrently (separate reqwest stack).
+      // GitHub release 元信息可并发拉取（独立 reqwest 网络栈）。
       const ghPromise = NativeRuntime.fetchLatestGithubRelease(GITHUB_REPO).catch(() => null);
 
       let pkgUpdate: PackageUpdate | null = null;
@@ -186,7 +186,7 @@ export class UpdaterController {
       let nshError: string | null = null;
 
       if (!devMode) {
-        // Step 1 (strictly serial): checkForPackage first.
+        // 第 1 步（严格串行）：先执行 checkForPackage。
         try {
           pkgUpdate = await checkForPackage({ locale: lang });
         } catch (err) {
@@ -197,7 +197,7 @@ export class UpdaterController {
           return;
         }
 
-        // Step 2 (strictly serial): checkForUpdate only after checkForPackage settles.
+        // 第 2 步（严格串行）：待 checkForPackage 结束后再执行 checkForUpdate。
         if (!pkgUpdate) {
           try {
             shellUpdate = await checkForUpdate({ locale: lang });
@@ -220,7 +220,7 @@ export class UpdaterController {
       this.store.updaterLastChecked.set(formatNowHm());
       const skipped = this.store.skippedUpdateVersion;
 
-      // Priority 1: Signed OTA `.nshpkg` update
+      // 优先级 1：已签名的 OTA `.nshpkg` 热更包
       if (pkgUpdate) {
         const key = updateSkipKey(pkgUpdate.version, pkgUpdate.build, "package");
         if (shouldSuppressSkippedVersion(quiet, skipped, key)) {
@@ -234,7 +234,7 @@ export class UpdaterController {
         return;
       }
 
-      // Priority 2: Full native shell / APK update via NSH updater
+      // 优先级 2：通过 NSH 更新器获取完整原生壳 / APK 更新
       if (shellUpdate) {
         const key = updateSkipKey(shellUpdate.version, null, "shell");
         if (shouldSuppressSkippedVersion(quiet, skipped, key)) {
@@ -250,7 +250,7 @@ export class UpdaterController {
         return;
       }
 
-      // Priority 3: GitHub Releases fallback (also helpful in dev builds or when manifest lags)
+      // 优先级 3：GitHub Releases 兜底（同样适用于开发版或 manifest 延迟场景）
       if (ghRelease && NativeRuntime.isNewerVersion(ghRelease.version, this.currentVersion())) {
         const key = updateSkipKey(ghRelease.version, null, "github");
         if (shouldSuppressSkippedVersion(quiet, skipped, key)) {

@@ -44,8 +44,8 @@ function mobileLayoutTag(mode: LayoutMode, effective: EffectiveLayout): string {
 }
 
 /**
- * Mobile-exclusive Settings & Version Management view aligned with Stitch design
- * (`Android 移动端 — 系统设置与版本管理`, dark & daylight cyber themes).
+ * 对齐 Stitch 设计稿的移动端专属设置与版本管理视图
+ * （`Android 移动端 — 系统设置与版本管理`，支持深浅双色赛博主题）。
  */
 export function MobileSettingsPanel(props: MobileSettingsPanelProps) {
   const p = () => palette();
@@ -66,7 +66,7 @@ export function MobileSettingsPanel(props: MobileSettingsPanelProps) {
           gap: 14,
         }}
       >
-        {/* Section 1: B站账号登录 */}
+        {/* 分区 1：B站账号登录 */}
         <ChamferCard chamfer={CHAMFER_MD} padding={16} gap={10}>
           <MobileSectionHeader
             icon="QrCodeScanner"
@@ -194,7 +194,7 @@ export function MobileSettingsPanel(props: MobileSettingsPanelProps) {
           )}
         </ChamferCard>
 
-        {/* Section 2: 主题外观 */}
+        {/* 分区 2：主题外观 */}
         <ChamferCard chamfer={CHAMFER_MD} padding={16} gap={10}>
           <MobileSectionHeader
             icon="Palette"
@@ -213,7 +213,7 @@ export function MobileSettingsPanel(props: MobileSettingsPanelProps) {
           </View>
         </ChamferCard>
 
-        {/* Section 3: 三端显示模式 (2x2 Grid) */}
+        {/* 分区 3：三端显示模式（2x2 网格） */}
         <ChamferCard chamfer={CHAMFER_MD} padding={16} gap={10}>
           <MobileSectionHeader
             icon="Devices"
@@ -242,7 +242,7 @@ export function MobileSettingsPanel(props: MobileSettingsPanelProps) {
           </View>
         </ChamferCard>
 
-        {/* Section 4: 离线缓存管理 */}
+        {/* 分区 4：离线缓存管理 */}
         <ChamferCard chamfer={CHAMFER_MD} padding={16} gap={10}>
           <MobileSectionHeader
             icon="HardDrive"
@@ -312,7 +312,7 @@ export function MobileSettingsPanel(props: MobileSettingsPanelProps) {
           />
         </ChamferCard>
 
-        {/* Section 5: 应用更新 (Compact Mobile UpdaterCard) */}
+        {/* 分区 5：应用更新（紧凑移动端 UpdaterCard） */}
         <UpdaterCard store={props.store} compact />
       </Scroll>
     </View>

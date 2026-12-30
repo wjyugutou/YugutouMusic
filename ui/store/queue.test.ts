@@ -131,7 +131,7 @@ test("replaceBvidTracks expands in place and preserves cursor and shuffle bag", 
   expect(new Set(q.getShuffleOrder()).size).toBe(5);
   expect(q.getShuffleOrder()[q.getShufflePos()]).toBe(4);
 
-  // Expanding currently playing cid == 0 entry keeps cursor on its first expanded page
+  // 展开当前正在播放的 cid == 0 条目时，游标应保持在首个展开分 P 上
   const q2 = new PlayQueue(
     [makeTrack("BV1", 10, "Song 1", "A"), makeTrack("BV2", 0, "MultiP Album", "B")],
     "LoopAll",

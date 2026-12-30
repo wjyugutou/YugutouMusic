@@ -1,6 +1,6 @@
 /// APM风格的智能歌曲标题清理器，适用于Bilibili音乐视频和VTuber歌唱剪辑.
 ///
-/// Examples:
+/// 示例：
 /// - `【Hi-Res】YOASOBI - 《夜に駆ける》Official MV` -> `夜に駆ける`
 /// - `【翻唱】打上花火 (Cover by XXX) [4K]` -> `打上花火`
 /// - `周杰伦 - 晴天（无损音质）` -> `周杰伦 - 晴天`
@@ -11,25 +11,25 @@ pub fn clean_song_title(raw: &str) -> String {
         return String::new();
     }
 
-    // 1. If the title contains explicit Chinese book-title marks `《...》` that denote the song
-    //    itself (not a work/franchise qualifier like `《原神》主题曲`), prefer the inner song name.
+    // 1. 若标题包含明确指代歌曲本身的中文书名号 `《...》`（而非
+    //    `《原神》主题曲` 这类作品/系列限定词），优先提取其中的歌名。
     if let Some(book) = extract_book_title(trimmed)
         && book.chars().count() >= 2
     {
         return book.to_owned();
     }
 
-    // 2. Strip leading work/franchise prefix like `《原神》主题曲 - ` or `电影《你的名字》插曲 `
-    //    when meaningful title text remains afterward.
+    // 2. 若去除后仍有有效标题文本，则剥离诸如 `《原神》主题曲 - ` 或
+    //    `电影《你的名字》插曲 ` 等前置作品/系列限定前缀。
     let working = strip_work_qualifier_prefix(trimmed).unwrap_or(trimmed);
 
-    // 3. Strip paired decorative brackets: 【...】, [...], (...), （...）
+    // 3. 剥离成对装饰性括号：【...】、[...]、(...)、（...）
     let mut result = strip_bracket_pairs(working, '【', '】');
     result = strip_bracket_pairs(&result, '[', ']');
     result = strip_bracket_pairs(&result, '（', '）');
     result = strip_bracket_pairs(&result, '(', ')');
 
-    // 4. Strip common trailing music/video tags.
+    // 4. 剥离常见尾部音乐/视频标签。
     result = strip_common_tags(&result);
 
     let cleaned = collapse_spaces(&result)
@@ -105,8 +105,8 @@ fn strip_only_noise(input: &str) -> String {
         .to_owned()
 }
 
-/// Checks if `s` starts with `qualifier` (ASCII case-insensitive with ASCII alphanumeric
-/// boundary check for ASCII qualifiers) and returns the remaining slice after the match.
+/// 检查 `s` 是否以 `qualifier` 开头（对 ASCII 限定词忽略大小写并校验 ASCII
+/// 字母数字边界），匹配时返回其后的剩余切片。
 fn strip_leading_qualifier<'a>(s: &'a str, qualifier: &str) -> Option<&'a str> {
     if qualifier.is_ascii() {
         let sb = s.as_bytes();
@@ -114,7 +114,7 @@ fn strip_leading_qualifier<'a>(s: &'a str, qualifier: &str) -> Option<&'a str> {
         if sb.len() < qb.len() || !sb[..qb.len()].eq_ignore_ascii_case(qb) {
             return None;
         }
-        // Ensure the match doesn't split an ASCII word (e.g. "OP" must not match "Official").
+        // 确保不会截断 ASCII 单词（例如 "OP" 不应匹配 "Official"）。
         if sb.get(qb.len()).is_some_and(u8::is_ascii_alphanumeric) {
             return None;
         }
@@ -164,13 +164,13 @@ fn extract_book_title(s: &str) -> Option<&str> {
             continue;
         }
 
-        // Skip if modified by work/franchise qualifiers immediately before or after `《...》`.
+        // 若 `《...》` 紧邻前后存在作品/系列限定词，则跳过。
         if has_work_prefix_qualifier(before) || has_work_suffix_qualifier(after).is_some() {
             continue;
         }
 
-        // Skip if `《...》` appears as a leading prefix tag followed by another substantive title
-        // (e.g. `《原神》轻涟` or `《专辑名》- 歌名`).
+        // 若 `《...》` 作为前置标签出现且后方紧跟实质标题
+        // （如 `《原神》轻涟` 或 `《专辑名》- 歌名`），则跳过。
         let before_clean = strip_only_noise(before);
         if before_clean.is_empty() {
             let after_clean = strip_only_noise(after);
@@ -185,8 +185,8 @@ fn extract_book_title(s: &str) -> Option<&str> {
     None
 }
 
-/// If the title starts with a work/franchise qualifier like `《原神》主题曲 - 轻涟` or
-/// `电影《你的名字》插曲 前前前世`, strips that prefix and returns the remainder when non-empty.
+/// 若标题以作品/系列限定词开头（如 `《原神》主题曲 - 轻涟` 或
+/// `电影《你的名字》插曲 前前前世`），则剥离该前缀并在剩余内容非空时返回。
 fn strip_work_qualifier_prefix(s: &str) -> Option<&str> {
     let open_len = '《'.len_utf8();
     let close_len = '》'.len_utf8();
@@ -195,7 +195,7 @@ fn strip_work_qualifier_prefix(s: &str) -> Option<&str> {
     let before_without_brackets = strip_only_noise(before);
 
     let has_prefix_qual = has_work_prefix_qualifier(before);
-    // Only strip when `《...》` is at the start (optionally preceded by decorative brackets or a work prefix qualifier).
+    // 仅当 `《...》` 位于开头（前方可有装饰性括号或作品前缀限定词）时才剥离。
     let before_is_only_prefix_qual = before_without_brackets.is_empty()
         || WORK_PREFIX_QUALIFIERS
             .iter()
@@ -209,7 +209,7 @@ fn strip_work_qualifier_prefix(s: &str) -> Option<&str> {
     let after = &s[inner_start + rel_end + close_len..];
 
     let rest_after_qual = if let Some(mut rest) = has_work_suffix_qualifier(after) {
-        // Consume chained qualifiers (e.g. `《某作品》动画主题曲`).
+        // 连续消耗多个级联限定词（如 `《某作品》动画主题曲`）。
         while let Some(next) = has_work_suffix_qualifier(rest) {
             rest = next;
         }
@@ -254,9 +254,9 @@ fn strip_case_insensitive_token(input: &str, token: &str) -> String {
         return input.replace(token, "");
     }
 
-    // Scan directly on raw UTF-8 bytes with `eq_ignore_ascii_case`.
-    // Because `token` is pure ASCII (bytes < 0x80), any matching byte span in valid UTF-8
-    // is guaranteed to begin and end on UTF-8 char boundaries without calling `to_lowercase()`.
+    // 直接在原始 UTF-8 字节上用 `eq_ignore_ascii_case` 扫描。
+    // 因 `token` 为纯 ASCII（字节 < 0x80），合法 UTF-8 中任意匹配区间
+    // 必然起止于 UTF-8 字符边界，无需调用 `to_lowercase()`。
     let bytes = input.as_bytes();
     let tok_bytes = token.as_bytes();
     let tok_len = tok_bytes.len();
@@ -351,8 +351,8 @@ mod tests {
         assert_eq!(clean_song_title("Song MV"), "Song");
         assert_eq!(clean_song_title("Song_MV"), "Song_");
         assert_eq!(clean_song_title("夜に駆けるMV"), "夜に駆ける");
-        // Turkish dotted capital I (`İ`) expands byte length under `to_lowercase()`;
-        // direct ASCII byte scanning must remain UTF-8 safe.
+        // 土耳其语带点大写 I（`İ`）经 `to_lowercase()` 后会改变字节长度；
+        // 直接按 ASCII 字节扫描必须保持 UTF-8 安全。
         assert_eq!(clean_song_title("İstanbul Song MV"), "İstanbul Song");
     }
 

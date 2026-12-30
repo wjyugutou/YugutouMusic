@@ -12,11 +12,11 @@ const STALL_TIMEOUT: Duration = Duration::from_secs(60);
 
 type ProgressSink<'a> = &'a mut dyn FnMut(u64, &[u8], Option<u64>) -> Result<(), String>;
 
-/// Downloads an update resource using `reqwest` with `system-proxy` enabled.
+/// 使用启用了 `system-proxy` 的 `reqwest` 下载更新资源。
 ///
-/// Matches `nsh_core::runtime::UpdaterTransport`: blocks the caller's thread,
-/// follows redirects manually while preserving `Range` and
-/// `Accept-Encoding: identity`, and streams raw bytes into `sink`.
+/// 契合 `nsh_core::runtime::UpdaterTransport`：阻塞调用方线程，
+/// 手动跟随重定向并保留 `Range` 与 `Accept-Encoding: identity`，
+/// 将原始字节流式写入 `sink`。
 pub fn get(url: &str, from: u64, sink: ProgressSink<'_>) -> Result<(), String> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_io()
@@ -28,7 +28,7 @@ pub fn get(url: &str, from: u64, sink: ProgressSink<'_>) -> Result<(), String> {
 }
 
 async fn fetch(url: &str, from: u64, sink: ProgressSink<'_>) -> Result<(), String> {
-    // Build per download so proxy changes in OS settings take effect on the next check.
+    // 每次下载单独构建客户端，使系统代理设置变更在下次检查时立即生效。
     let client = Client::builder()
         .redirect(Policy::none())
         .connect_timeout(CONNECT_TIMEOUT)
@@ -94,7 +94,7 @@ async fn fetch(url: &str, from: u64, sink: ProgressSink<'_>) -> Result<(), Strin
                 });
             match valid {
                 Some(range) => (Some(range.len), range.start, range.total),
-                // Server did not return the requested range: emit nothing.
+                // 服务端未返回所请求的区间：不输出任何数据。
                 None => return Ok(()),
             }
         } else if from > 0 && status == StatusCode::RANGE_NOT_SATISFIABLE {

@@ -7,13 +7,13 @@ test("verifies 3-device layouts and account settings without demo playlist or co
   expect(initialTexts).not.toContain("示例歌单");
   expect(initialTexts).not.toContain("紧凑档位");
 
-  // Cycle layout: Auto -> Car cockpit mode (BYD Seal 06 EV 12.8" DiLink 100)
+  // 循环切换布局：自动适配 -> 车机模式（BYD Seal 06 EV 12.8" DiLink 100）
   await app.press("视图:自动适配");
   const carTexts = app.texts().join("\n");
   expect(carTexts).toContain("车机模式");
   expect(carTexts).toContain("正在驾驶播放");
 
-  // Toggle right large-type car lyrics view via the left compact lyrics card
+  // 点击左侧紧凑歌词卡片切换右侧大字驾驶歌词视图
   await app.press("label:切换右侧大字歌词视图");
   const carLyricsTexts = app.texts().join("\n");
   expect(carLyricsTexts).toContain("LYRICS // 大字驾驶歌词");
@@ -21,13 +21,13 @@ test("verifies 3-device layouts and account settings without demo playlist or co
   await app.press("返回曲目列表");
   expect(app.texts().join("\n")).not.toContain("LYRICS // 大字驾驶歌词");
 
-  // Cycle layout: Car -> Desktop -> Mobile
+  // 循环切换布局：车机模式 -> 桌面端 -> 移动端
   await app.press("视图:车机模式");
   expect(app.texts().join("\n")).toContain("收藏夹列表");
   await app.press("视图:桌面模式");
   expect(app.texts().join("\n")).toContain("点击展开全屏播放与歌词");
 
-  // Toggle expandable full-width mobile search bar on and back off
+  // 展开并收起移动端全宽搜索栏
   await app.press("label:搜索曲目");
   await app.type("搜索歌名、歌手、BV号...", "晴天");
   await app.press("label:搜索曲目");
@@ -35,7 +35,7 @@ test("verifies 3-device layouts and account settings without demo playlist or co
     code: "ERR_NSH_TEST_NOT_FOUND",
   });
 
-  // Open Account / Settings panel in Mobile layout and verify redesigned mobile settings header & sections
+  // 在移动端布局打开账号/设置面板，校验新版移动端设置顶栏与各分区
   await app.press("label:登录/设置");
   const settingsTexts = app.texts().join("\n");
   expect(settingsTexts).toContain("SYSTEM SETTINGS");
@@ -48,7 +48,7 @@ test("verifies 3-device layouts and account settings without demo playlist or co
   expect(settingsTexts).toContain("应用更新");
   expect(settingsTexts).toContain("检查更新");
 
-  // Verify 3-state theme appearance switcher (Dark -> Light -> Dark -> System)
+  // 校验三态主题外观切换器（深色 -> 浅色 -> 深色 -> 跟随系统）
   expect(settingsTexts).toContain("主题外观");
   expect(settingsTexts).toContain("TACTICAL 深色");
   await app.press("浅色");

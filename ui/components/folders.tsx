@@ -13,7 +13,7 @@ export interface FoldersPanelProps {
   onSelectDone?: () => void;
 }
 
-/** Favorite folders list + public Bilibili folder ID/URL import bar. */
+/** 收藏夹列表与 B站公开收藏夹 ID/链接导入栏。 */
 export function FoldersPanel(props: FoldersPanelProps) {
   const p = () => palette();
   const folders = () => props.store.folders();
@@ -33,7 +33,7 @@ export function FoldersPanel(props: FoldersPanelProps) {
         gap: 10,
       }}
     >
-      {/* Header */}
+      {/* 顶部标题栏 */}
       <View
         style={{
           flexDirection: "row",
@@ -61,7 +61,7 @@ export function FoldersPanel(props: FoldersPanelProps) {
         ) : null}
       </View>
 
-      {/* Public folder ID / URL import input */}
+      {/* 公开收藏夹 ID / 链接导入框 */}
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
         <Input
           value={props.store.ui.folderInput()}
@@ -93,7 +93,7 @@ export function FoldersPanel(props: FoldersPanelProps) {
         />
       </View>
 
-      {/* Folder items */}
+      {/* 收藏夹列表项 */}
       {folders().length === 0 ? (
         <EmptyStateCard
           icon="LibraryMusic"
@@ -165,7 +165,7 @@ export function FoldersPanel(props: FoldersPanelProps) {
         </Scroll>
       )}
 
-      {/* Bottom CACHE // 缓存池 status card (Desktop sidebar) */}
+      {/* 底部缓存池状态卡（桌面端侧边栏） */}
       {!props.compact ? (
         <View
           style={{

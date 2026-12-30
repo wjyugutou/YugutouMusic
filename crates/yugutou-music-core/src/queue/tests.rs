@@ -96,7 +96,7 @@ fn fisher_yates_shuffle_bag_visits_every_track_once_per_round_without_boundary_r
         .collect();
     let mut q = PlayQueue::new(tracks, PlayMode::Shuffle);
 
-    // Round 1: initial current + 7 `next()` calls must cover all 8 unique indices.
+    // 第 1 轮：初始当前曲目加 7 次 `next()` 调用必须覆盖全部 8 个唯一索引。
     let mut round1 = vec![q.current_index().unwrap()];
     for _ in 0..7 {
         q.next(true).unwrap();
@@ -107,7 +107,7 @@ fn fisher_yates_shuffle_bag_visits_every_track_once_per_round_without_boundary_r
 
     let last_of_round1 = *round1.last().unwrap();
 
-    // Round 2: first track must differ from last track of round 1, and cover all 8 unique indices.
+    // 第 2 轮：首曲必须与第 1 轮末曲不同，并覆盖全部 8 个唯一索引。
     let mut round2 = Vec::new();
     for _ in 0..8 {
         q.next(true).unwrap();
@@ -117,7 +117,7 @@ fn fisher_yates_shuffle_bag_visits_every_track_once_per_round_without_boundary_r
     let unique2: HashSet<usize> = round2.iter().copied().collect();
     assert_eq!(unique2.len(), 8);
 
-    // Stepping backward walks back through the played shuffle sequence.
+    // 向前切歌会沿已播放的随机序列回退。
     let prev_id = q.prev().unwrap().id.clone();
     assert_eq!(prev_id, q.tracks()[round2[6]].id);
 }
@@ -139,7 +139,7 @@ fn replace_bvid_tracks_expands_in_place_and_preserves_cursor_and_shuffle_bag() {
         make_track("BV3", 30, "Song 3", "C"),
     ];
     let mut q = PlayQueue::new(tracks, PlayMode::Shuffle);
-    // Select BV3 (index 2) before expanding BV2 (index 1).
+    // 在展开 BV2（索引 1）之前先选中 BV3（索引 2）。
     q.select_id("BV3:30").unwrap();
     assert_eq!(q.current().unwrap().id, "BV3:30");
 
@@ -158,7 +158,7 @@ fn replace_bvid_tracks_expands_in_place_and_preserves_cursor_and_shuffle_bag() {
     assert_eq!(shuffle_unique.len(), 5);
     assert_eq!(q.shuffle_order[q.shuffle_pos], 4);
 
-    // Expanding the currently playing `cid == 0` entry keeps cursor on its first expanded page.
+    // 展开当前正在播放的 `cid == 0` 条目时，游标保留在展开后的首个分 P 上。
     let tracks2 = vec![
         make_track("BV1", 10, "Song 1", "A"),
         make_track("BV2", 0, "MultiP Album", "B"),

@@ -31,12 +31,12 @@ const THEME_MODES: readonly ThemeMode[] = ["System", "Dark", "Light"];
 const LAYOUT_MODES: readonly LayoutMode[] = ["Auto", "Desktop", "Mobile", "Car"];
 
 /**
- * Full-page Settings & Account Management view:
- * - Bilibili QR / App deep-link login (zero Cookie login)
- * - Dual-theme 3-way appearance switcher (System / Dark / Light)
- * - 3-device display mode switcher
- * - Offline cache stats & title cleaning
- * - Inline Cyber-HUD UpdaterCard
+ * 全页设置与账号管理视图：
+ * - B站扫码 / App 深链登录（无 Cookie 登录）
+ * - 双主题三态外观切换（跟随系统 / 深色 / 浅色）
+ * - 三端显示模式切换
+ * - 离线缓存统计与歌名清洗
+ * - 内联 Cyber-HUD `UpdaterCard`
  */
 export function AccountPanel(props: AccountPanelProps) {
   const p = () => palette();
@@ -54,7 +54,7 @@ export function AccountPanel(props: AccountPanelProps) {
         gap: 16,
       }}
     >
-      {/* Page Title */}
+      {/* 页面标题 */}
       <View
         style={{
           flexDirection: "row",
@@ -80,7 +80,7 @@ export function AccountPanel(props: AccountPanelProps) {
         />
       </View>
 
-      {/* 1. Bilibili Account Login */}
+      {/* 1. B站账号登录 */}
       <ChamferCard chamfer={CHAMFER_LG} padding={16} gap={12}>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
@@ -185,7 +185,7 @@ export function AccountPanel(props: AccountPanelProps) {
         )}
       </ChamferCard>
 
-      {/* 2. Theme Appearance Switcher (Tactical Dark / Daylight Light / System) */}
+      {/* 2. 主题外观切换（深色 / 浅色 / 跟随系统） */}
       <ChamferCard chamfer={CHAMFER_LG} padding={16} gap={12}>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
@@ -231,7 +231,7 @@ export function AccountPanel(props: AccountPanelProps) {
         </View>
       </ChamferCard>
 
-      {/* 3. Three-device Display Mode */}
+      {/* 3. 三端显示模式 */}
       <ChamferCard chamfer={CHAMFER_LG} padding={16} gap={12}>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }} >
@@ -272,7 +272,7 @@ export function AccountPanel(props: AccountPanelProps) {
         </View>
       </ChamferCard>
 
-      {/* 4. Offline Cache */}
+      {/* 4. 离线缓存 */}
       <ChamferCard chamfer={CHAMFER_LG} padding={16} gap={12}>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
@@ -320,7 +320,7 @@ export function AccountPanel(props: AccountPanelProps) {
         </View>
       </ChamferCard>
 
-      {/* 5. Dual-Track Updater */}
+      {/* 5. 双轨更新器 */}
       <UpdaterCard store={props.store} />
     </Scroll>
   );

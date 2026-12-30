@@ -5,7 +5,7 @@ import { DEFAULT_THEME_MODE, type ThemeMode } from "../theme/tokens";
 export const STORAGE_KEY = "yugutou_music_state_v1";
 export const DEFAULT_VOLUME = 0.85;
 
-/** Playback loop / shuffle mode matching `yugutou_music_core::PlayMode`. */
+/** 播放循环/随机模式，对应 `yugutou_music_core::PlayMode`。 */
 export type PlayMode = "LoopAll" | "Sequential" | "LoopOne" | "Shuffle";
 
 export function nextPlayMode(mode: PlayMode): PlayMode {
@@ -21,7 +21,7 @@ export function nextPlayMode(mode: PlayMode): PlayMode {
   }
 }
 
-/** Persisted `snake_case` Bilibili session schema (`v1.2.0` compatible). */
+/** 持久化存储的 `snake_case` B站会话结构（兼容 `v1.2.0`）。 */
 export interface PersistedSessionV1 {
   sessdata: string;
   bili_jct: string;
@@ -32,7 +32,7 @@ export interface PersistedSessionV1 {
   face: string;
 }
 
-/** Persisted `snake_case` favorite folder schema (`v1.2.0` compatible). */
+/** 持久化存储的 `snake_case` 收藏夹结构（兼容 `v1.2.0`）。 */
 export interface PersistedFolderV1 {
   id: number;
   title: string;
@@ -43,10 +43,10 @@ export interface PersistedFolderV1 {
 }
 
 /**
- * Persisted `snake_case` JSON schema stored under `yugutou_music_state_v1`.
+ * 存储在 `yugutou_music_state_v1` 下的持久化 `snake_case` JSON 结构。
  *
- * Strictly decoupled from Rust `nshm` `camelCase` DTOs (`BiliSessionDto`, `FavFolderDto`).
- * Adds optional `theme_mode` which defaults to `"Dark"` when absent on legacy v1.2.0 payloads.
+ * 与 Rust `nshm` 的 `camelCase` DTO（`BiliSessionDto`、`FavFolderDto`）严格解耦。
+ * 新增可选字段 `theme_mode`，在旧版 v1.2.0 配置中缺失时默认回退为 `"Dark"`。
  */
 export interface PersistedConfigV1 {
   session: PersistedSessionV1 | null;
@@ -61,7 +61,7 @@ export interface PersistedConfigV1 {
   skipped_update_version: string | null;
 }
 
-/** In-memory application configuration using `camelCase` native DTOs. */
+/** 内存中的应用配置状态，使用 `camelCase` 原生 DTO。 */
 export interface AppConfigState {
   session: BiliSessionDto | null;
   importedFolders: FavFolderDto[];
@@ -202,7 +202,7 @@ export function configStateToPersisted(state: AppConfigState): PersistedConfigV1
   };
 }
 
-/** Parses `yugutou_music_state_v1` JSON (tolerating legacy v1.2.0 fields & missing `theme_mode`). */
+/** 解析 `yugutou_music_state_v1` JSON（兼容旧版 v1.2.0 字段及缺失的 `theme_mode`）。 */
 export function parsePersistedConfigJson(raw: string): AppConfigState {
   const parsed: unknown = JSON.parse(raw);
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
@@ -257,9 +257,9 @@ export function serializePersistedConfig(state: AppConfigState): string {
 }
 
 /**
- * Exports non-sensitive multi-device sync JSON (`snake_case`):
- * preserves `theme_mode`, folders, and playback preferences while stripping
- * `session` (`SESSDATA` / `bili_jct`) and `skipped_update_version`.
+ * 导出不含敏感信息的多端同步 JSON（`snake_case`）：
+ * 保留 `theme_mode`、收藏夹与播放偏好，同时剥离
+ * `session`（`SESSDATA` / `bili_jct`）与 `skipped_update_version`。
  */
 export function exportSyncJson(state: AppConfigState): string {
   const sanitized: AppConfigState = {
@@ -273,8 +273,8 @@ export function exportSyncJson(state: AppConfigState): string {
 }
 
 /**
- * Merges an imported sync JSON payload into `current`, always preserving the
- * active device's `session` and `skippedUpdateVersion`.
+ * 将导入的同步 JSON 合并到 `current` 中，始终保留当前设备的
+ * `session` 与 `skippedUpdateVersion`。
  */
 export function importSyncJson(raw: string, current: AppConfigState): AppConfigState {
   const imported = parsePersistedConfigJson(raw);
@@ -304,8 +304,8 @@ export interface StorageBackend {
 }
 
 /**
- * Hydration latch guarding `Storage.setItem(STORAGE_KEY, ...)`.
- * Prevents pre-hydration mutations from overwriting an existing user's persisted state.
+ * 保护 `Storage.setItem(STORAGE_KEY, ...)` 的水合门闩。
+ * 防止在初始化水合完成前的状态变更覆盖用户已持久化的配置。
  */
 export class ConfigPersistenceLatch {
   private hydratedFlag: boolean;

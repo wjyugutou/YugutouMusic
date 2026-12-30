@@ -1,4 +1,4 @@
-//! Executable architectural & hot-path guardrails for YugutouMusic (NSH 0.11 Mixed).
+//! YugutouMusic（NSH 0.11 Mixed）的可执行架构与热路径守卫测试。
 
 use std::collections::HashMap;
 use std::fs;

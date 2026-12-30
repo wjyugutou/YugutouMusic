@@ -47,7 +47,7 @@ test("deserializes legacy v1.2.0 snake_case config without theme_mode and defaul
     last_folder_id: 123456,
     last_track_id: "BV1xx:999",
     skipped_update_version: "1.2.1",
-    // Deprecated legacy fields must be silently ignored:
+    // 已废弃的旧版字段应静默忽略：
     auto_cache: false,
     cached_tracks: [{ id: "BV1:1" }],
   });
@@ -62,7 +62,7 @@ test("deserializes legacy v1.2.0 snake_case config without theme_mode and defaul
   expect(cfg.lastTrackId).toBe("BV1xx:999");
   expect(cfg.skippedUpdateVersion).toBe("1.2.1");
 
-  // snake_case -> camelCase DTO mapping
+  // snake_case -> camelCase DTO 映射
   expect(cfg.session?.sessdata).toBe("secret_sess_123");
   expect(cfg.session?.biliJct).toBe("csrf_tok");
   expect(cfg.session?.dedeUserId).toBe("42001");
@@ -70,7 +70,7 @@ test("deserializes legacy v1.2.0 snake_case config without theme_mode and defaul
   expect(cfg.importedFolders.length).toBe(1);
   expect(cfg.importedFolders[0]?.mediaCount).toBe(88);
 
-  // Round-trip preserves snake_case on disk and adds theme_mode
+  // 往返序列化在磁盘上保留 snake_case 并补全 theme_mode
   const serialized = serializePersistedConfig(cfg);
   const rawObj = JSON.parse(serialized) as Record<string, unknown>;
   expect(rawObj.theme_mode).toBe("Dark");
@@ -123,7 +123,7 @@ test("exportSyncJson strips session and skipped_update_version while preserving 
   expect(restored.layoutMode).toBe("Desktop");
   expect(restored.importedFolders.length).toBe(1);
 
-  // importSyncJson preserves current device session and skipped version
+  // importSyncJson 保留当前设备的 session 与跳过更新版本号
   const target: AppConfigState = {
     ...defaultConfigState(),
     session: state.session,
@@ -167,19 +167,19 @@ test("ConfigPersistenceLatch blocks Storage.setItem until hydration completes", 
   const latch = new ConfigPersistenceLatch(mockStorage, false);
   expect(latch.hydrated).toBe(false);
 
-  // Writes before hydration must be rejected and never overwrite existing storage
+  // 水合完成前的写入必须被拦截，不得覆盖已有持久化存储
   const wroteBefore = latch.persist({ ...defaultConfigState(), themeMode: "Light" });
   expect(wroteBefore).toBe(false);
   expect(writes.length).toBe(0);
 
-  // Hydrate existing v1.2.0 payload
+  // 从既有 v1.2.0 配置水合恢复
   const loaded = await latch.hydrate();
   expect(latch.hydrated).toBe(true);
   expect(loaded?.session?.sessdata).toBe("existing_user_cookie");
   expect(loaded?.themeMode).toBe("Dark");
   expect(loaded?.playMode).toBe("Shuffle");
 
-  // Writes after hydration persist normally
+  // 水合完成后的写入应正常持久化
   const updated: AppConfigState = { ...loaded!, themeMode: "Light" };
   const wroteAfter = latch.persist(updated);
   expect(wroteAfter).toBe(true);
@@ -222,10 +222,10 @@ test("updater helpers, lyrics binary search, and layout resolution match core be
   };
   expect(findLyricLineIndexAt(lyrics, 500)).toBe(null);
   expect(findLyricLineIndexAt(lyrics, 2000)).toBe(0);
-  // 5000ms gap between endMs(4000) and next.startMs(9000) >= 3000ms interlude -> null
+  // endMs(4000) 与 next.startMs(9000) 间隔 5000ms >= 3000ms 间奏阈值 -> null
   expect(findLyricLineIndexAt(lyrics, 5000)).toBe(null);
   expect(findLyricLineIndexAt(lyrics, 9500)).toBe(1);
-  // After final line endMs -> null
+  // 超过最后一行 endMs -> null
   expect(findLyricLineIndexAt(lyrics, 12500)).toBe(null);
 
   expect(resolveLayoutMode("Auto", 1280, 800, true)).toBe("Desktop");

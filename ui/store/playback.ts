@@ -47,7 +47,7 @@ function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-/** Coordinates `AudioPlayer`, `MediaSession`, `PlayQueue`, local cache, and lyrics sync. */
+/** 协调 `AudioPlayer`、`MediaSession`、`PlayQueue`、本地缓存与歌词同步。 */
 export class PlaybackController {
   private playGeneration = 0;
   private activePlayer: AudioPlayer | null = null;
@@ -65,7 +65,7 @@ export class PlaybackController {
       MediaSession.setActionHandler("pause", () => this.pause());
       MediaSession.setActionHandler("stop", () => this.stop());
     } catch {
-      // Headless or platform without mediaSession capability.
+      // 无头环境或不支持 mediaSession 能力的平台忽略处理。
     }
   }
 
@@ -84,7 +84,7 @@ export class PlaybackController {
       try {
         this.activePlayer.volume = next;
       } catch {
-        // Ignore if player already disposed.
+        // 播放器已销毁时忽略。
       }
     }
   }
@@ -124,7 +124,7 @@ export class PlaybackController {
       try {
         this.activePlayer.seek(target / 1000);
       } catch {
-        // Ignore seek error if player is not ready.
+        // 播放器未就绪时忽略跳转错误。
       }
     }
   }
@@ -228,7 +228,7 @@ export class PlaybackController {
       try {
         this.activePlayer.pause();
       } catch {
-        // Ignore if disposed.
+        // 已销毁时忽略。
       }
     }
     const trackId = untracked(() => this.store.currentTrackId());
@@ -311,7 +311,7 @@ export class PlaybackController {
     try {
       MediaSession.playbackState = phaseToMediaState(phase);
     } catch {
-      // Ignore when mediaSession is unavailable.
+      // mediaSession 不可用时忽略。
     }
   }
 
@@ -320,7 +320,7 @@ export class PlaybackController {
       try {
         off();
       } catch {
-        // Ignore cleanup errors.
+        // 忽略监听清理异常。
       }
     }
     this.detachListeners = [];
@@ -328,7 +328,7 @@ export class PlaybackController {
       try {
         this.activePlayer.dispose();
       } catch {
-        // Ignore double-dispose.
+        // 忽略重复销毁异常。
       }
       this.activePlayer = null;
     }
@@ -365,7 +365,7 @@ export class PlaybackController {
         album,
       };
     } catch {
-      // Ignore when mediaSession is unavailable.
+      // mediaSession 不可用时忽略。
     }
 
     this.store.persist();

@@ -21,11 +21,11 @@ export interface MobileLayoutProps {
 }
 
 /**
- * Android portrait layout:
- * - Horizontal favorite folder capsules + frosted glass folder drawer
- * - Virtualized track list
- * - Floating mini-player bar (artist + playback progress when active; empty hint otherwise)
- * - Full-screen player & lyrics `<Sheet>` + coordinated Android `BackHandler`
+ * Android 竖屏布局：
+ * - 横向收藏夹胶囊栏 + 毛玻璃收藏夹抽屉
+ * - 虚拟化曲目列表
+ * - 悬浮迷你播放栏（播放时显示歌手与进度，空态显示提示）
+ * - 全屏播放与歌词 `<Sheet>` + 协同 Android `BackHandler`
  */
 export function MobileLayout(props: MobileLayoutProps) {
   const p = () => palette();
@@ -36,7 +36,7 @@ export function MobileLayout(props: MobileLayoutProps) {
 
   return (
     <View style={{ flex: 1, backgroundColor: p().surface }}>
-      {/* Horizontal folder capsules + right-side drawer trigger */}
+      {/* 横向收藏夹胶囊栏 + 右侧抽屉触发按钮 */}
       <View
         style={{
           flexDirection: "row",
@@ -94,12 +94,12 @@ export function MobileLayout(props: MobileLayoutProps) {
         />
       </View>
 
-      {/* Main track list */}
+      {/* 主曲目列表 */}
       <View style={{ flex: 1 }}>
         <TracksPanel store={props.store} layout={() => "Mobile"} />
       </View>
 
-      {/* Floating Mini-Player Bar with bottom edge progress */}
+      {/* 悬浮迷你播放栏（底边附带细进度条） */}
       <View
         style={{
           paddingLeft: 12 + insets().left,
@@ -178,7 +178,7 @@ export function MobileLayout(props: MobileLayoutProps) {
             </View>
           </View>
 
-          {/* Bottom thin playback progress bar */}
+          {/* 底部细播放进度条 */}
           <View style={{ width: "100%", height: 3, backgroundColor: p().surfaceCard }}>
             <View
               style={{
@@ -191,7 +191,7 @@ export function MobileLayout(props: MobileLayoutProps) {
         </View>
       </View>
 
-      {/* Frosted glass folder drawer */}
+      {/* 毛玻璃收藏夹抽屉 */}
       <Sheet
         open={props.store.ui.showMobileFolderDrawer()}
         side="left"
@@ -218,7 +218,7 @@ export function MobileLayout(props: MobileLayoutProps) {
         />
       </Sheet>
 
-      {/* Full-screen Now Playing & Lyrics Sheet */}
+      {/* 全屏正在播放与歌词 Sheet */}
       <Sheet
         open={props.store.ui.showMobileSheet()}
         side="bottom"
@@ -241,7 +241,7 @@ export function MobileLayout(props: MobileLayoutProps) {
           gap: 14,
         }}
       >
-        {/* Sheet Header */}
+        {/* Sheet 顶栏 */}
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
           <ChamferButton
             icon="ChevronDown"
@@ -269,7 +269,7 @@ export function MobileLayout(props: MobileLayoutProps) {
           />
         </View>
 
-        {/* Body: Cover OR Synced Lyrics */}
+        {/* 主体：专辑封面或同步歌词 */}
         {props.store.ui.showMobileLyrics() ? (
           <View style={{ flex: 1 }}>
             <LyricsPanel store={props.store} variant="mobile" />
@@ -305,7 +305,7 @@ export function MobileLayout(props: MobileLayoutProps) {
           </View>
         )}
 
-        {/* Progress slider + Transport controls */}
+        {/* 进度滑块与播控按钮 */}
         <View style={{ gap: 10 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
             <Text style={{ width: 42, fontSize: 11.5, color: p().onSurfaceVariant }}>

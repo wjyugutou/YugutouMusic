@@ -14,14 +14,14 @@ const LRCLIB_SEARCH_URL: &str = "https://lrclib.net/api/search";
 const DURATION_TOLERANCE_SECS: f64 = 5.0;
 const MAX_CANDIDATE_QUERIES: usize = 3;
 
-/// A candidate search query derived from a Bilibili track title.
+/// 从 B站曲目标题提取的候选搜索查询。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct LrclibCandidateQuery {
     pub track_name: String,
     pub artist_name: Option<String>,
 }
 
-/// Raw record returned by LRCLIB `/api/search`.
+/// LRCLIB `/api/search` 返回的原始记录。
 #[derive(Debug, Clone, Deserialize)]
 pub(crate) struct LrclibRecord {
     pub id: u64,
@@ -53,8 +53,8 @@ impl LrclibRecord {
     }
 }
 
-/// Standalone HTTP client for LRCLIB (intentionally separate from `BiliClient`,
-/// without Bilibili `Referer`/`Origin` headers).
+/// 独立的 LRCLIB HTTP 客户端（刻意与 `BiliClient` 分离，
+/// 不携带 B站 `Referer`/`Origin` 请求头）。
 #[derive(Clone)]
 pub(crate) struct LrclibClient {
     http: reqwest::Client,
@@ -83,10 +83,10 @@ impl LrclibClient {
         }
     }
 
-    /// Searches LRCLIB across generated candidates and returns `(best_synced, best_plain)`.
+    /// 按生成的候选查询检索 LRCLIB，返回 `(best_synced, best_plain)`。
     ///
-    /// Fetching both in a single search pass lets `LyricsService` check Bilibili AI subtitles
-    /// between synced LRCLIB lyrics and plain-text LRCLIB fallback without duplicate requests.
+    /// 单次搜索同时取回两种结果，便于 `LyricsService` 在 LRCLIB 同步歌词与纯文本兜底之间
+    /// 插入 B站 AI 字幕检查，避免重复请求。
     pub async fn search_pair(&self, track: &Track) -> Result<(Option<Lyrics>, Option<Lyrics>)> {
         let candidates = build_candidates(track);
         let mut best_synced: Option<(i64, Lyrics)> = None;
@@ -123,7 +123,7 @@ impl LrclibClient {
                 best_plain = Some((score, lyrics));
             }
 
-            // Early exit on a high-confidence synced match (exact normalized title + close duration).
+            // 命中高置信度同步歌词（规范化标题精确匹配且时长接近）时提前结束。
             if best_synced.as_ref().is_some_and(|(score, _)| *score >= 380) {
                 break;
             }
@@ -133,10 +133,10 @@ impl LrclibClient {
     }
 }
 
-/// Generates deduplicated LRCLIB candidate queries from a track's title and multi-P part name.
+/// 根据曲目标题与多分 P 名称生成去重后的 LRCLIB 候选查询。
 ///
-/// Bilibili's `track.artist` is usually the uploader (UP主) rather than the original singer,
-/// so artist hints are extracted solely from `A - B` title patterns.
+/// B站的 `track.artist` 通常是搬运/投稿 UP主而非原唱，
+/// 因此仅从 `A - B` 格式的标题中提取歌手线索。
 pub(crate) fn build_candidates(track: &Track) -> Vec<LrclibCandidateQuery> {
     let mut out = Vec::new();
 
@@ -163,8 +163,8 @@ fn push_candidates_from_raw(out: &mut Vec<LrclibCandidateQuery>, raw: &str) {
         push_unique(out, song, Some(artist));
         push_unique(out, song, None);
     } else {
-        // When `clean_song_title` extracted a `《...》` book title, try recovering `artist`
-        // from the left side of `A - 《B》` in the raw title.
+        // 当 `clean_song_title` 提取了 `《...》` 书名号曲名时，尝试从原始标题的
+        // `A - 《B》` 左侧恢复 `artist`。
         if let Some((raw_left, _)) = split_artist_track(raw) {
             let clean_artist = strip_decorative_prefix(raw_left);
             if !clean_artist.is_empty() && clean_artist != cleaned {
@@ -227,9 +227,9 @@ fn strip_decorative_prefix(s: &str) -> String {
     out.trim().to_owned()
 }
 
-/// Scores a single LRCLIB record against the queried title and expected track duration.
+/// 根据查询标题与预期时长对单条 LRCLIB 记录打分。
 ///
-/// Returns `None` if the record is instrumental, lacks lyrics, or falls outside ±5s duration.
+/// 若记录为纯音乐、缺少歌词，或时长偏差超过 ±5s，则返回 `None`。
 #[cfg(test)]
 pub(crate) fn score_record(
     record: &LrclibRecord,
@@ -239,8 +239,8 @@ pub(crate) fn score_record(
     score_record_with_artist(record, query_track_name, None, track_duration_secs)
 }
 
-/// Scores a single LRCLIB record with an optional artist bonus (+40 on normalized exact match,
-/// +20 on substring match).
+/// 对单条 LRCLIB 记录打分，并结合可选歌手加分（规范化精确匹配 +40，
+/// 子串匹配 +20）。
 pub(crate) fn score_record_with_artist(
     record: &LrclibRecord,
     query_track_name: &str,
@@ -292,13 +292,13 @@ pub(crate) fn score_record_with_artist(
     Some(score)
 }
 
-/// A scored LRCLIB lyrics match paired with its numeric relevance score.
+/// 附带相关性分数的 LRCLIB 歌词匹配结果。
 pub(crate) type ScoredLyrics = (i64, Lyrics);
 
-/// A `(best_synced, best_plain)` pair picked from LRCLIB search results.
+/// 从 LRCLIB 搜索结果中选出的 `(best_synced, best_plain)` 组合。
 pub(crate) type ScoredLyricsPair = (Option<ScoredLyrics>, Option<ScoredLyrics>);
 
-/// Picks the highest-scoring synced lyrics and plain lyrics independently from `records`.
+/// 从 `records` 中分别选出得分最高的同步歌词和纯文本歌词。
 #[cfg(test)]
 pub(crate) fn pick_best_pair(
     records: &[LrclibRecord],
@@ -308,7 +308,7 @@ pub(crate) fn pick_best_pair(
     pick_best_pair_with_artist(records, query_track_name, None, track_duration_secs)
 }
 
-/// Picks the highest-scoring synced lyrics and plain lyrics using optional artist matching.
+/// 结合可选歌手匹配，分别选出得分最高的同步歌词和纯文本歌词。
 pub(crate) fn pick_best_pair_with_artist(
     records: &[LrclibRecord],
     query_track_name: &str,
@@ -499,7 +499,7 @@ mod tests {
         assert!(!plain.synced);
         assert_eq!(plain.lines.len(), 2);
 
-        // Artist bonus (+40) distinguishes same-titled tracks by different artists.
+        // 歌手加分（+40）用于区分不同歌手的同名曲目。
         let with_artist = score_record_with_artist(&records[3], "晴天", Some("周杰伦"), 269).unwrap();
         let other_artist = score_record_with_artist(&records[3], "晴天", Some("其他人"), 269).unwrap();
         assert_eq!(with_artist, other_artist + 40);

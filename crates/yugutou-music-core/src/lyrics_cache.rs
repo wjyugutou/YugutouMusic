@@ -5,10 +5,10 @@ use crate::cache::{CacheStats, sanitize_stem};
 use crate::error::Result;
 use crate::lyrics::Lyrics;
 
-/// Default TTL for negative `.none` cache markers (7 days).
+/// 负向 `.none` 缓存标记的默认有效期（7 天）。
 pub(crate) const NONE_TTL_SECS: u64 = 7 * 24 * 60 * 60;
 
-/// Result of looking up a track in the local lyrics cache.
+/// 在本地歌词缓存中查询曲目的结果。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum LyricsCacheEntry {
     Hit(Lyrics),
@@ -43,11 +43,11 @@ impl Drop for TempFileGuard {
     }
 }
 
-/// On-disk JSON cache for resolved lyrics and expiring `.none` negative markers.
+/// 用于存储已解析歌词和带过期时间的 `.none` 负向标记的磁盘 JSON 缓存。
 ///
-/// Layout inside `root`:
-/// - `{bvid}_{cid}.json` — serialized [`Lyrics`]
-/// - `{bvid}_{cid}.none` — Unix timestamp seconds when no lyrics were found
+/// `root` 目录结构：
+/// - `{bvid}_{cid}.json` — 序列化后的 [`Lyrics`]
+/// - `{bvid}_{cid}.none` — 未找到歌词时的 Unix 时间戳（秒）
 #[derive(Debug, Clone)]
 pub struct LyricsCache {
     root: PathBuf,
@@ -84,12 +84,12 @@ impl LyricsCache {
         self.root.join(format!("{stem}.{ext}.{nonce:016x}.tmp"))
     }
 
-    /// Reads a cached lyrics entry using the current wall-clock time.
+    /// 按当前系统时间读取缓存的歌词条目。
     pub(crate) fn get(&self, bvid: &str, cid: u64) -> LyricsCacheEntry {
         self.get_at(bvid, cid, now_unix_secs())
     }
 
-    /// Reads a cached lyrics entry evaluated at `now_secs` (Unix epoch seconds).
+    /// 按指定时间 `now_secs`（Unix 时间戳秒数）读取缓存的歌词条目。
     pub(crate) fn get_at(&self, bvid: &str, cid: u64, now_secs: u64) -> LyricsCacheEntry {
         let json_path = self.json_path(bvid, cid);
         if let Ok(raw) = std::fs::read_to_string(&json_path)
@@ -111,7 +111,7 @@ impl LyricsCache {
         LyricsCacheEntry::Miss
     }
 
-    /// Persists resolved lyrics as JSON and clears any stale `.none` marker.
+    /// 将已解析的歌词持久化为 JSON，并清除过期的 `.none` 标记。
     pub fn put(&self, bvid: &str, cid: u64, lyrics: &Lyrics) -> Result<()> {
         std::fs::create_dir_all(&self.root)?;
         let final_path = self.json_path(bvid, cid);
@@ -124,12 +124,12 @@ impl LyricsCache {
         Ok(())
     }
 
-    /// Writes a negative `.none` marker stamped with the current time.
+    /// 写入带当前时间戳的负向 `.none` 标记。
     pub fn mark_none(&self, bvid: &str, cid: u64) -> Result<()> {
         self.mark_none_at(bvid, cid, now_unix_secs())
     }
 
-    /// Writes a negative `.none` marker stamped with `ts_secs` (Unix epoch seconds).
+    /// 写入带指定时间戳 `ts_secs`（Unix 时间戳秒数）的负向 `.none` 标记。
     pub fn mark_none_at(&self, bvid: &str, cid: u64, ts_secs: u64) -> Result<()> {
         std::fs::create_dir_all(&self.root)?;
         let none_path = self.none_path(bvid, cid);
@@ -141,7 +141,7 @@ impl LyricsCache {
         Ok(())
     }
 
-    /// Removes all cached lyrics files (`.json` and `.none`) and returns the number deleted.
+    /// 删除所有缓存的歌词文件（`.json` 和 `.none`），并返回删除数量。
     pub fn clear(&self) -> Result<usize> {
         let Ok(entries) = std::fs::read_dir(&self.root) else {
             return Ok(0);
@@ -155,7 +155,7 @@ impl LyricsCache {
         Ok(removed)
     }
 
-    /// Computes cached file count and total bytes on disk.
+    /// 统计磁盘上缓存的文件数量与总字节数。
     pub fn stats(&self) -> CacheStats {
         let mut stats = CacheStats::default();
         let Ok(entries) = std::fs::read_dir(&self.root) else {
@@ -216,7 +216,7 @@ mod tests {
         );
         assert_eq!(cache.stats().file_count, 1);
 
-        // Mark as none at t = 1_000 -> replaces json cache.
+        // 在 t = 1_000 处标记为无歌词，覆盖已有 json 缓存。
         cache.mark_none_at("BV1abc", 101, 1_000).unwrap();
         assert_eq!(
             cache.get_at("BV1abc", 101, 1_000 + NONE_TTL_SECS - 1),

@@ -9,11 +9,11 @@ import { ChamferButton, ChamferCard, TacticalBadge } from "./primitives";
 
 export interface UpdaterCardProps {
   store: AppStore;
-  /** Mobile vertical-stacked layout aligned with Stitch Android settings design. */
+  /** 对齐 Stitch Android 设置设计稿的移动端纵向堆叠布局。 */
   compact?: boolean;
 }
 
-/** Inline Cyber-HUD dual-track updater card (OTA `.nshpkg` + native shell + GitHub fallback). */
+/** 内联 Cyber-HUD 双轨更新卡片（OTA `.nshpkg` + 原生壳更新 + GitHub 回退）。 */
 export function UpdaterCard(props: UpdaterCardProps) {
   const p = () => palette();
   const phase = () => props.store.updaterPhase();
@@ -57,7 +57,7 @@ export function UpdaterCard(props: UpdaterCardProps) {
     >
       {isCompact() ? (
         <>
-          {/* Mobile Header row: Icon + Title + Status Badge */}
+          {/* 移动端顶行：图标 + 标题 + 状态徽章 */}
           <View
             style={{
               flexDirection: "row",
@@ -84,7 +84,7 @@ export function UpdaterCard(props: UpdaterCardProps) {
             />
           </View>
 
-          {/* Mobile Version Info Sub-Card */}
+          {/* 移动端版本信息子卡片 */}
           <View
             style={{
               paddingHorizontal: 10,
@@ -118,7 +118,7 @@ export function UpdaterCard(props: UpdaterCardProps) {
             </Text>
           </View>
 
-          {/* Mobile Action Row: Check Update (flex: 1) + Releases */}
+          {/* 移动端操作行：检查更新（flex: 1）+ 发布页 */}
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
             <ChamferButton
               flex={1}
@@ -140,7 +140,7 @@ export function UpdaterCard(props: UpdaterCardProps) {
           </View>
         </>
       ) : (
-        /* Desktop / Car Header row */
+        /* 桌面端 / 车机端顶行 */
         <View
           style={{
             flexDirection: "row",
@@ -195,7 +195,7 @@ export function UpdaterCard(props: UpdaterCardProps) {
         </View>
       )}
 
-      {/* Dynamic phase content */}
+      {/* 各更新阶段动态内容 */}
       {(() => {
         const st = phase();
         if (st.kind === "idle") {

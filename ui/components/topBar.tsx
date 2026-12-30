@@ -17,10 +17,10 @@ export interface TopBarProps {
 }
 
 /**
- * Adaptive top header bar:
- * - Desktop: frameless draggable title bar (`desktop={{ windowDrag: true }}`) + native `windowControl` buttons
- * - Development builds (`appInfo().development`): 3-device layout switcher (`视图:自动适配` etc.)
- * - Settings / Account panel toggle (`登录/设置` <-> `返回播放器`)
+ * 自适应顶部标题栏：
+ * - 桌面端：无边框可拖拽标题栏（`desktop={{ windowDrag: true }}`）+ 原生 `windowControl` 按钮
+ * - 开发构建（`appInfo().development`）：三端布局切换器（`视图:自动适配` 等）
+ * - 设置/账号面板切换（`登录/设置` <-> `返回播放器`）
  */
 export function TopBar(props: TopBarProps) {
   const p = () => palette();
@@ -57,7 +57,7 @@ export function TopBar(props: TopBarProps) {
         flexShrink: 0,
       }}
     >
-      {/* Left: Brand logo + FISHBONE + title + HUD version badge */}
+      {/* 左侧：品牌 Logo + FISHBONE + 标题 + HUD 版本徽章 */}
       <View
         style={{
           flexDirection: "row",
@@ -94,7 +94,7 @@ export function TopBar(props: TopBarProps) {
         </Text>
       </View>
 
-      {/* Center: Desktop global search bar (CTRL+K) */}
+      {/* 中间：桌面端全局搜索栏（CTRL+K） */}
       {isDesktopLayout() && !showSettings() ? (
         <View
           desktop={isDesktopHost ? { windowDrag: false } : undefined}
@@ -138,7 +138,7 @@ export function TopBar(props: TopBarProps) {
         </View>
       ) : null}
 
-      {/* Right: Quick actions + Dev layout switcher + Settings/Account button + Desktop window controls */}
+      {/* 右侧：快捷操作 + 开发态布局切换 + 设置/账号按钮 + 桌面端窗口控制按钮 */}
       <View
         desktop={isDesktopHost ? { windowDrag: false } : undefined}
         style={{

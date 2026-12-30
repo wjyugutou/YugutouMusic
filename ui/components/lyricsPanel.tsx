@@ -11,10 +11,10 @@ export interface LyricsPanelProps {
 }
 
 /**
- * Multi-platform lyrics panel:
- * - Desktop: 360px tactical side column
- * - Car: large-type driving lyrics (`LYRICS // 大字驾驶歌词` + `返回曲目列表`)
- * - Mobile: full-screen interactive lyrics inside player sheet
+ * 多端歌词面板：
+ * - 桌面端：360px 战术风侧栏
+ * - 车机端：大字驾驶歌词（`LYRICS // 大字驾驶歌词` + `返回曲目列表`）
+ * - 移动端：播放器 Sheet 内的全屏交互歌词
  */
 export function LyricsPanel(props: LyricsPanelProps) {
   const p = () => palette();
@@ -32,7 +32,7 @@ export function LyricsPanel(props: LyricsPanelProps) {
         gap: 12,
       }}
     >
-      {/* Header */}
+      {/* 顶部标题栏 */}
       <View
         style={{
           flexDirection: "row",
@@ -82,7 +82,7 @@ export function LyricsPanel(props: LyricsPanelProps) {
         </View>
       </View>
 
-      {/* Body */}
+      {/* 歌词主体 */}
       {(() => {
         const st = state();
         const doc = lyrics();

@@ -15,7 +15,7 @@ export function mobileTabLabel(tab: MobileTab): string {
   }
 }
 
-/** Pure view-layer transient UI signals (drawer/sheet/tab visibility and input drafts). */
+/** 纯视图层瞬态 UI signals（抽屉/弹窗/标签显隐与输入草稿）。 */
 export class UiState {
   readonly mobileTab: Signal<MobileTab> = signal<MobileTab>("Favorites");
   readonly showAccountPanel: Signal<boolean> = signal(false);
