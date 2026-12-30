@@ -4,42 +4,70 @@ on:
   push:
     tags:
       - "v*"
+      - "ota/v*-b*"
   workflow_dispatch:
+    inputs:
+      ota_only:
+        description: "Publish TSX-only OTA .nshpkg onto the current shell Release"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
 
 env:
   NSH_VERSION: "0.11.0"
+  ASSET_PREFIX: "YugutouMusic"
 
 jobs:
-  verify-tag:
-    if: startsWith(github.ref, 'refs/tags/v')
+  classify:
     runs-on: ubuntu-latest
+    outputs:
+      mode: ${{ steps.mode.outputs.mode }}
+      shell_tag: ${{ steps.mode.outputs.shell_tag }}
+      build: ${{ steps.mode.outputs.build }}
     steps:
       - uses: actions/checkout@v4
-      - name: Ensure tag matches nsh.json version
+      - id: mode
         shell: bash
         run: |
-          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          set -euo pipefail
           PKG_VERSION="$(jq -r '.version' nsh.json)"
-          echo "Tag version: $TAG_VERSION, nsh.json version: $PKG_VERSION"
-          if [ "$TAG_VERSION" != "$PKG_VERSION" ]; then
-            echo "::error::Tag version ($TAG_VERSION) does not match nsh.json version ($PKG_VERSION)"
-            exit 1
+          PKG_BUILD="$(jq -r '.build' nsh.json)"
+          if [[ "$GITHUB_REF" == refs/tags/ota/v*-b* ]]; then
+            EXPECTED="ota/v${PKG_VERSION}-b${PKG_BUILD}"
+            if [ "$GITHUB_REF_NAME" != "$EXPECTED" ]; then
+              echo "::error::OTA tag ($GITHUB_REF_NAME) must match nsh.json ($EXPECTED)"
+              exit 1
+            fi
+            echo "mode=ota" >> "$GITHUB_OUTPUT"
+            echo "shell_tag=v${PKG_VERSION}" >> "$GITHUB_OUTPUT"
+          elif [[ "${{ inputs.ota_only }}" == "true" ]]; then
+            echo "mode=ota" >> "$GITHUB_OUTPUT"
+            echo "shell_tag=v${PKG_VERSION}" >> "$GITHUB_OUTPUT"
+          else
+            if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+              TAG_VERSION="${GITHUB_REF_NAME#v}"
+              if [ "$TAG_VERSION" != "$PKG_VERSION" ]; then
+                echo "::error::Tag version ($TAG_VERSION) does not match nsh.json version ($PKG_VERSION)"
+                exit 1
+              fi
+              echo "shell_tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+            else
+              echo "shell_tag=v${PKG_VERSION}" >> "$GITHUB_OUTPUT"
+            fi
+            echo "mode=full" >> "$GITHUB_OUTPUT"
           fi
+          echo "build=${PKG_BUILD}" >> "$GITHUB_OUTPUT"
 
   build-windows:
-    needs: [verify-tag]
-    if: always() && (needs.verify-tag.result == 'success' || needs.verify-tag.result == 'skipped')
+    needs: [classify]
+    if: needs.classify.outputs.mode == 'full'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-
       - uses: dtolnay/rust-toolchain@stable
-
       - uses: Swatinem/rust-cache@v2
-
       - uses: native-shell/setup-nsh@v1
         with:
           version: ${{ env.NSH_VERSION }}
@@ -48,34 +76,26 @@ jobs:
         shell: pwsh
         run: nsh package --target windows --out dist/windows
 
-      - name: List Windows artifacts
-        shell: pwsh
-        run: Get-ChildItem dist/windows -Name
-
       - uses: actions/upload-artifact@v4
         with:
           name: windows-dist
-          path: dist/windows/*.zip
+          path: dist/windows/*-windows-*.zip
           if-no-files-found: error
 
   build-android:
-    needs: [verify-tag]
-    if: always() && (needs.verify-tag.result == 'success' || needs.verify-tag.result == 'skipped')
+    needs: [classify]
+    if: needs.classify.outputs.mode == 'full'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi
-
       - uses: Swatinem/rust-cache@v2
-
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "21"
-
       - uses: native-shell/setup-nsh@v1
         with:
           version: ${{ env.NSH_VERSION }}
@@ -104,7 +124,6 @@ jobs:
             --keystore "$RUNNER_TEMP/apm-release.jks" \
             --key-alias "$ANDROID_KEY_ALIAS" \
             --out dist/android
-          ls -lh dist/android
 
       - name: Remove temporary keystore
         if: always()
@@ -114,15 +133,17 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: android-dist
-          path: dist/android/*.apk
+          path: dist/android/*-android-*.apk
           if-no-files-found: error
 
-  publish-release:
-    needs: [build-windows, build-android]
+  publish-full-release:
+    needs: [classify, build-windows, build-android]
+    if: needs.classify.outputs.mode == 'full'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
       - uses: native-shell/setup-nsh@v1
         with:
           version: ${{ env.NSH_VERSION }}
@@ -133,10 +154,12 @@ jobs:
           pattern: "*-dist"
           merge-multiple: true
 
-      - name: Generate signed latest.json
+      - name: Build signed .nshpkg and latest.json
         shell: bash
         env:
           NSH_UPDATER_SECRET_KEY: ${{ secrets.NSH_UPDATER_SECRET_KEY }}
+          NSH_PACKAGE_RELEASE_KEY: ${{ secrets.NSH_PACKAGE_RELEASE_KEY }}
+          NSH_PACKAGE_RELEASE_CERT: ${{ secrets.NSH_PACKAGE_RELEASE_CERT }}
         run: |
           set -euo pipefail
           if [ -z "$NSH_UPDATER_SECRET_KEY" ]; then
@@ -146,13 +169,34 @@ jobs:
           printf '%s\n' "$NSH_UPDATER_SECRET_KEY" > "$RUNNER_TEMP/apm-updater.secret"
           chmod 600 "$RUNNER_TEMP/apm-updater.secret"
 
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            TAG="$GITHUB_REF_NAME"
-          else
-            TAG="v$(jq -r '.version' nsh.json)"
+          TAG="${{ needs.classify.outputs.shell_tag }}"
+          BUILD="${{ needs.classify.outputs.build }}"
+          VERSION="$(jq -r '.version' nsh.json)"
+          PKG_ARGS=()
+
+          if [ -n "$NSH_PACKAGE_RELEASE_KEY" ] && [ -n "$NSH_PACKAGE_RELEASE_CERT" ]; then
+            printf '%s\n' "$NSH_PACKAGE_RELEASE_KEY" > "$RUNNER_TEMP/pkg-release.secret"
+            printf '%s\n' "$NSH_PACKAGE_RELEASE_CERT" > "$RUNNER_TEMP/pkg-release.cert"
+            chmod 600 "$RUNNER_TEMP/pkg-release.secret"
+            PKG_OUT="release-assets/com.apm.music-${BUILD}.nshpkg"
+            nsh publish --key "$RUNNER_TEMP/pkg-release.secret" --cert "$RUNNER_TEMP/pkg-release.cert" -o "$PKG_OUT" .
+            PKG_ARGS+=(--package "$PKG_OUT")
           fi
 
           shopt -s nullglob
+          for f in release-assets/*-windows-*.zip release-assets/*-android-*.apk; do
+            base="$(basename -- "$f")"
+            suffix="${base#*-${VERSION}-}"
+            if [ "$suffix" = "$base" ]; then
+              echo "::error::Unexpected archive filename (missing -${VERSION}-): $base"
+              exit 1
+            fi
+            target="release-assets/${ASSET_PREFIX}-${VERSION}-${suffix}"
+            if [ "$f" != "$target" ]; then
+              mv -- "$f" "$target"
+            fi
+          done
+
           MANIFEST_INPUTS=(
             release-assets/*-windows-*.zip
             release-assets/*-android-aarch64.apk
@@ -160,30 +204,24 @@ jobs:
           )
           if [ ${#MANIFEST_INPUTS[@]} -eq 0 ]; then
             echo "::error::No platform archives found in release-assets/"
-            ls -la release-assets
             exit 1
           fi
-
-          echo "Generating manifest for tag $TAG:"
-          printf '  - %s\n' "${MANIFEST_INPUTS[@]}"
 
           nsh update-manifest \
             --entry . \
             --key "$RUNNER_TEMP/apm-updater.secret" \
             --base-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}" \
+            "${PKG_ARGS[@]}" \
             -o release-assets \
             "${MANIFEST_INPUTS[@]}"
 
           test -f release-assets/latest.json
           test -f release-assets/latest.json.sig
-          cat release-assets/latest.json
-          echo "--- files to publish ---"
-          ls -lh release-assets
 
-      - name: Remove temporary updater secret key
+      - name: Remove temporary secrets
         if: always()
         shell: bash
-        run: rm -f "$RUNNER_TEMP/apm-updater.secret"
+        run: rm -f "$RUNNER_TEMP/apm-updater.secret" "$RUNNER_TEMP/pkg-release.secret" "$RUNNER_TEMP/pkg-release.cert"
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
@@ -192,10 +230,98 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" release-assets/* --clobber
+          TAG="${{ needs.classify.outputs.shell_tag }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/* --clobber
           else
-            gh release create "$GITHUB_REF_NAME" release-assets/* \
-              --title "$GITHUB_REF_NAME" \
-              --generate-notes
+            gh release create "$TAG" release-assets/* --title "$TAG" --generate-notes
           fi
+
+  publish-ota-only:
+    needs: [classify]
+    if: needs.classify.outputs.mode == 'ota'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: native-shell/setup-nsh@v1
+        with:
+          version: ${{ env.NSH_VERSION }}
+
+      - name: Verify native nshm ABI matches shell release tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${{ needs.classify.outputs.shell_tag }}"
+          if ! git diff --quiet "$TAG" -- crates/yugutou-music-core ext/yugutou-music-native; then
+            echo "::error::OTA-only release cannot modify Rust crates (crates/yugutou-music-core or ext/yugutou-music-native); run a full shell release instead."
+            exit 1
+          fi
+          BASE_DIR="$(mktemp -d)"
+          trap 'git worktree remove --force "$BASE_DIR" 2>/dev/null || rm -rf "$BASE_DIR"' EXIT
+          git worktree add --detach "$BASE_DIR" "$TAG"
+          nsh compat check --baseline "$BASE_DIR/ext/yugutou-music-native" ext/yugutou-music-native
+
+      - name: Build OTA .nshpkg and atomically update shell Release manifest
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NSH_UPDATER_SECRET_KEY: ${{ secrets.NSH_UPDATER_SECRET_KEY }}
+          NSH_PACKAGE_RELEASE_KEY: ${{ secrets.NSH_PACKAGE_RELEASE_KEY }}
+          NSH_PACKAGE_RELEASE_CERT: ${{ secrets.NSH_PACKAGE_RELEASE_CERT }}
+        run: |
+          set -euo pipefail
+          if [ -z "$NSH_UPDATER_SECRET_KEY" ] || [ -z "$NSH_PACKAGE_RELEASE_KEY" ] || [ -z "$NSH_PACKAGE_RELEASE_CERT" ]; then
+            echo "::error::OTA release requires NSH_UPDATER_SECRET_KEY, NSH_PACKAGE_RELEASE_KEY, and NSH_PACKAGE_RELEASE_CERT"
+            exit 1
+          fi
+          printf '%s\n' "$NSH_UPDATER_SECRET_KEY" > "$RUNNER_TEMP/apm-updater.secret"
+          printf '%s\n' "$NSH_PACKAGE_RELEASE_KEY" > "$RUNNER_TEMP/pkg-release.secret"
+          printf '%s\n' "$NSH_PACKAGE_RELEASE_CERT" > "$RUNNER_TEMP/pkg-release.cert"
+          chmod 600 "$RUNNER_TEMP/apm-updater.secret" "$RUNNER_TEMP/pkg-release.secret"
+
+          TAG="${{ needs.classify.outputs.shell_tag }}"
+          BUILD="${{ needs.classify.outputs.build }}"
+          mkdir -p existing-assets ota-out
+
+          gh release download "$TAG" --dir existing-assets --pattern '*-windows-*.zip' --pattern '*-android-*.apk' --pattern '*.nshpkg'
+
+          PKG_OUT="ota-out/com.apm.music-${BUILD}.nshpkg"
+          nsh publish --key "$RUNNER_TEMP/pkg-release.secret" --cert "$RUNNER_TEMP/pkg-release.cert" -o "$PKG_OUT" .
+
+          PREV_ARGS=()
+          shopt -s nullglob
+          for prev_pkg in existing-assets/*.nshpkg; do
+            if [ "$(basename "$prev_pkg")" = "$(basename "$PKG_OUT")" ]; then
+              continue
+            fi
+            PREV_ARGS+=(--previous-package "$prev_pkg")
+          done
+          SHELL_ASSETS=(
+            existing-assets/*-windows-*.zip
+            existing-assets/*-android-aarch64.apk
+            existing-assets/*-android-arm.apk
+          )
+          if [ ${#SHELL_ASSETS[@]} -eq 0 ]; then
+            echo "::error::No shell platform assets downloaded from Release $TAG; refusing to overwrite latest.json with empty platforms."
+            exit 1
+          fi
+
+          nsh update-manifest \
+            --entry . \
+            --key "$RUNNER_TEMP/apm-updater.secret" \
+            --base-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}" \
+            --package "$PKG_OUT" \
+            "${PREV_ARGS[@]}" \
+            -o ota-out \
+            "${SHELL_ASSETS[@]}"
+
+          gh release upload "$TAG" ota-out/* --clobber
+
+      - name: Remove temporary secrets
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/apm-updater.secret" "$RUNNER_TEMP/pkg-release.secret" "$RUNNER_TEMP/pkg-release.cert"

@@ -14,6 +14,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: dtolnay/rust-toolchain@stable
 
@@ -29,8 +31,27 @@ jobs:
       - name: Verify yugutou-music-core without default/updater features
         run: cargo test -p yugutou-music-core --no-default-features
 
-      - name: Run Rust unit tests
+      - name: Run Rust unit & architecture guard tests
         run: cargo test --workspace
 
-      - name: Run NSH headless UI tests
+      - name: Type-check TSX and native extension
+        run: nsh check
+
+      - name: Check native nshm ABI compatibility against latest shell tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          PREV_TAG="$(git tag --list 'v*' --sort=-v:refname | head -n 1 || true)"
+          if [ -n "$PREV_TAG" ] && git cat-file -e "${PREV_TAG}:ext/yugutou-music-native/Cargo.toml" 2>/dev/null; then
+            BASE_DIR="$(mktemp -d)"
+            trap 'git worktree remove --force "$BASE_DIR" 2>/dev/null || rm -rf "$BASE_DIR"' EXIT
+            git worktree add --detach "$BASE_DIR" "$PREV_TAG"
+            echo "Checking nshm ABI compatibility against $PREV_TAG"
+            nsh compat check --baseline "$BASE_DIR/ext/yugutou-music-native" ext/yugutou-music-native
+          else
+            echo "No prior shell tag with ext/yugutou-music-native; verifying current API record freshness"
+            nsh compat check --baseline ext/yugutou-music-native ext/yugutou-music-native
+          fi
+
+      - name: Run NSH headless UI & store tests
         run: nsh test

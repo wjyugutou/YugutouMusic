@@ -4,15 +4,28 @@
   "version": "1.2.0",
   "build": 6,
   "icon": "assets/icon.png",
-  "rust": ".",
-  "root": "App",
+  "appearance": "dark",
+  "statusBar": {
+    "foreground": "auto"
+  },
+  "dependencies": {
+    "yugutou-music-native": {
+      "path": "ext/yugutou-music-native"
+    }
+  },
   "updater": {
     "github": "wjyugutou/YugutouMusic",
-    "publicKey": "M6CxyW+r71w71VCsC7AbLkGp3sK6nUzNrovfQiEV7Fw="
+    "publicKey": "M6CxyW+r71w71VCsC7AbLkGp3sK6nUzNrovfQiEV7Fw=",
+    "packages": {
+      "roots": [
+        "/+3lxPbKNmLee3mx297Xxqr9cEwKBzohmoUV3I9WyYY="
+      ]
+    }
   },
   "capabilities": {
     "windows": true,
     "application": true,
+    "statusBar": true,
     "audio": true,
     "mediaSession": true,
     "clipboard": true,

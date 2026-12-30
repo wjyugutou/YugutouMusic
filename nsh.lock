@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "packages": [
+    {
+      "name": "yugutou-music-native",
+      "version": "0.1.0",
+      "path": "ext/yugutou-music-native",
+      "module": "yugutou-music-native"
+    }
+  ]
+}

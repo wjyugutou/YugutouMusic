@@ -1,5 +1,7 @@
 /target
 /.nsh
+ext/*/target
+ext/*/.nsh
 /node_modules
 *.log
 
@@ -7,6 +9,7 @@
 *.jks
 *.keystore
 *.secret
+*.cert
 /keys
 
 apm-release.jks
