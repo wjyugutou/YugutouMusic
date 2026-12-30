@@ -1,7 +1,7 @@
 import { platform, Text, View } from "nsh";
 import { Progress } from "nsh/base";
 import type { AppStore } from "../store";
-import { downloadProgressPercent } from "../store/updater";
+import { downloadProgressPercent, formatUpdateVersionRange } from "../store/updater";
 import { formatBytes } from "../theme/format";
 import { VectorIcon } from "../theme/icons";
 import { CHAMFER_LG, CHAMFER_MD, palette, RADIUS_DEFAULT, RADIUS_SM } from "../theme/tokens";
@@ -19,6 +19,7 @@ export function UpdaterCard(props: UpdaterCardProps) {
   const phase = () => props.store.updaterPhase();
   const version = props.store.updater.currentVersion();
   const build = props.store.updater.currentBuild();
+  const shellVersion = props.store.updater.currentShellVersion();
   const isCompact = () => Boolean(props.compact);
   const innerCardBg = () => (p().scheme === "light" ? p().surface : p().surfaceCard);
 
@@ -322,7 +323,7 @@ export function UpdaterCard(props: UpdaterCardProps) {
                     tone={info.kind === "package" ? "primary" : "secondary"}
                   />
                   <Text style={{ fontSize: 13.5, fontWeight: "700", color: p().primary }}>
-                    {`v${version} → v${info.version}${info.build !== null ? ` · build ${info.build}` : ""}`}
+                    {formatUpdateVersionRange(version, build, info, shellVersion)}
                   </Text>
                 </View>
                 {info.assetSize ? (

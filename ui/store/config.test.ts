@@ -12,8 +12,10 @@ import {
 } from "./config";
 import { findLyricLineIndexAt } from "./lyrics";
 import {
+  formatUpdateVersionRange,
   parseReleaseNotesLines,
   pickPlatformAsset,
+  shouldPromptShellUpdate,
   shouldSuppressSkippedVersion,
   updateSkipKey,
 } from "./updater";
@@ -206,6 +208,45 @@ test("updater helpers, lyrics binary search, and layout resolution match core be
   expect(pkgKey).toBe("1.3.0+b8");
   expect(shouldSuppressSkippedVersion(true, "1.3.0+b8", pkgKey)).toBe(true);
   expect(shouldSuppressSkippedVersion(false, "1.3.0+b8", pkgKey)).toBe(false);
+
+  // 已通过热更运行最新代码时（shell === true），不再提示重复安装完整壳包
+  expect(shouldPromptShellUpdate(null)).toBe(false);
+  expect(shouldPromptShellUpdate({ shell: true })).toBe(false);
+  expect(shouldPromptShellUpdate({ shell: false })).toBe(true);
+
+  // 同版本热更仅递增 build、跨版本热更与原生壳更新的版本区间展示
+  expect(
+    formatUpdateVersionRange("2.2.0", 9, {
+      kind: "package",
+      version: "2.2.0",
+      build: 10,
+      shellOnly: false,
+    }),
+  ).toBe("v2.2.0 (build 9 → 10)");
+  expect(
+    formatUpdateVersionRange("2.0.0", 7, {
+      kind: "package",
+      version: "2.1.0",
+      build: 8,
+      shellOnly: false,
+    }),
+  ).toBe("v2.0.0 → v2.1.0 (build 8)");
+  expect(
+    formatUpdateVersionRange(
+      "2.1.0",
+      8,
+      { kind: "shell", version: "2.1.0", build: null, shellOnly: true },
+      "2.0.0",
+    ),
+  ).toBe("v2.0.0 → v2.1.0");
+  expect(
+    formatUpdateVersionRange(
+      "2.2.0",
+      9,
+      { kind: "shell", version: "3.0.0", build: null, shellOnly: false },
+      "2.0.0",
+    ),
+  ).toBe("v2.2.0 → v3.0.0");
 
   const lyrics = {
     sourceKind: "lrclib",

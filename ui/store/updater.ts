@@ -7,6 +7,7 @@ import {
   installAndRestart,
   installOnQuit,
   restartToPackage,
+  shellInfo,
   type AppUpdate,
   type PackageUpdate,
 } from "nsh/updater";
@@ -127,6 +128,39 @@ export function shouldSuppressSkippedVersion(
   return quiet && skippedVersion !== null && skippedVersion === candidateKey;
 }
 
+/**
+ * 判断 `checkForUpdate` 返回的原生壳更新是否需要提示用户安装：
+ * 当 `upd.shell === true` 时，说明当前运行的代码包（通过 `.nshpkg` 热更）已是该版本或更新版本，
+ * 仅底层原生壳版本号落后且当前壳能正常运行新代码，不应在热更后再次催促用户重装完整包。
+ */
+export function shouldPromptShellUpdate(upd: Pick<AppUpdate, "shell"> | null): boolean {
+  return upd !== null && !upd.shell;
+}
+
+/** 格式化更新卡片中的版本变更区间，避免同版本热更或原生壳更新显示成 `vX → vX`。 */
+export function formatUpdateVersionRange(
+  currentVersion: string,
+  currentBuild: number | null,
+  info: Pick<UpdateAvailableInfo, "kind" | "version" | "build" | "shellOnly">,
+  currentShellVersion: string | null = null,
+): string {
+  const normCurrent = NativeRuntime.normalizeVersion(currentVersion);
+  const normTarget = NativeRuntime.normalizeVersion(info.version);
+  if (info.kind === "package" && info.build !== null) {
+    if (normCurrent === normTarget) {
+      return currentBuild !== null
+        ? `v${normTarget} (build ${currentBuild} → ${info.build})`
+        : `v${normTarget} · build ${info.build}`;
+    }
+    return `v${normCurrent} → v${normTarget} (build ${info.build})`;
+  }
+  const fromVer =
+    info.shellOnly && currentShellVersion
+      ? NativeRuntime.normalizeVersion(currentShellVersion)
+      : normCurrent;
+  return `v${fromVer} → v${normTarget}`;
+}
+
 function formatNowHm(): string {
   const d = new Date();
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
@@ -154,6 +188,15 @@ export class UpdaterController {
 
   currentBuild(): number | null {
     return appInfo().build;
+  }
+
+  currentShellVersion(): string | null {
+    try {
+      const v = shellInfo().version;
+      return v ? NativeRuntime.normalizeVersion(v) : null;
+    } catch {
+      return null;
+    }
   }
 
   isDevelopment(): boolean {
@@ -235,18 +278,17 @@ export class UpdaterController {
       }
 
       // 优先级 2：通过 NSH 更新器获取完整原生壳 / APK 更新
-      if (shellUpdate) {
-        const key = updateSkipKey(shellUpdate.version, null, "shell");
+      // 仅在代码本身也需要通过原生壳升级（shell === false）时提示安装；
+      // 若 shell === true，说明已通过热更运行最新代码且旧壳兼容，直接视为已是最新，避免热更后再次催促重装完整包。
+      if (shouldPromptShellUpdate(shellUpdate)) {
+        const upd = shellUpdate!;
+        const key = updateSkipKey(upd.version, null, "shell");
         if (shouldSuppressSkippedVersion(quiet, skipped, key)) {
           return;
         }
-        const info = this.buildShellInfo(shellUpdate, ghRelease);
+        const info = this.buildShellInfo(upd, ghRelease);
         this.store.updaterPhase.set({ kind: "available", info });
-        this.store.statusMessage.set(
-          info.shellOnly
-            ? `检测到新的原生壳版本 v${info.version}（可选更新）`
-            : `发现完整新版本 v${info.version}`,
-        );
+        this.store.statusMessage.set(`发现完整新版本 v${info.version}`);
         return;
       }
 
