@@ -55,29 +55,13 @@ export function AccountPanel(props: AccountPanelProps) {
       }}
     >
       {/* 页面标题 */}
-      <View
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 12,
-        }}
-      >
-        <View style={{ gap: 2 }}>
-          <Text style={{ fontSize: 10.5, fontWeight: "700", color: p().primary }}>
-            SYSTEM CONFIGURATION & UPDATER
-          </Text>
-          <Text style={{ fontSize: 20, fontWeight: "700", color: p().onSurface }}>
-            系统设置与版本管理
-          </Text>
-        </View>
-        <ChamferButton
-          label="返回播放器"
-          icon="ArrowBack"
-          size="sm"
-          variant="secondary"
-          onPress={() => props.store.ui.closeAccountPanel()}
-        />
+      <View style={{ gap: 2 }}>
+        <Text style={{ fontSize: 10.5, fontWeight: "700", color: p().primary }}>
+          SYSTEM CONFIGURATION & UPDATER
+        </Text>
+        <Text style={{ fontSize: 20, fontWeight: "700", color: p().onSurface }}>
+          系统设置与版本管理
+        </Text>
       </View>
 
       {/* 1. B站账号登录 */}
