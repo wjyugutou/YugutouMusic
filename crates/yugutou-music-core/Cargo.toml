@@ -1,6 +1,6 @@
 [package]
 name = "yugutou-music-core"
-version = "2.2.1"
+version = "2.3.0"
 edition = "2024"
 license-file = "../../LICENSE"
 publish = false
