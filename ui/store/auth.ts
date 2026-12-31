@@ -275,7 +275,7 @@ export class AuthController {
             message: `登录成功：${confirmed.username}`,
           });
           this.store.statusMessage.set(`欢迎回来，${confirmed.username}`);
-          this.store.ui.closeAccountPanel();
+          this.store.ui.closeSettings();
           this.store.persist();
           this.refreshAccountAndFolders();
           return;

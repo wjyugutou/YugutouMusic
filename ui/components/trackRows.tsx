@@ -272,7 +272,10 @@ export function DesktopTrackRow(props: TrackRowProps) {
       >
         <View style={{ width: DESKTOP_INDEX_W, alignItems: "center", justifyContent: "center" }}>
           {props.isCurrent() ? (
-            <EqBarsIndicator active={() => props.store.isPlaying()} size={14} />
+            <EqBarsIndicator
+              active={() => props.store.isPlaying() && props.store.ui.currentRoute() === "home"}
+              size={14}
+            />
           ) : (
             <Text style={{ fontSize: 12, color: p().onSurfaceVariant }}>
               {String(props.index() + 1).padStart(2, "0")}

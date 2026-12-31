@@ -25,7 +25,7 @@ export interface MobileLayoutProps {
  * - 横向收藏夹胶囊栏 + 毛玻璃收藏夹抽屉
  * - 虚拟化曲目列表
  * - 悬浮迷你播放栏（播放时显示歌手与进度，空态显示提示）
- * - 全屏播放与歌词 `<Sheet>` + 协同 Android `BackHandler`
+ * - 全屏播放与歌词 `<Sheet>`（与原生 `<NavStack>` 协同处理返回）
  */
 export function MobileLayout(props: MobileLayoutProps) {
   const p = () => palette();

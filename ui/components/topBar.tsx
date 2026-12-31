@@ -14,6 +14,8 @@ import { palette, RADIUS_DEFAULT, RADIUS_SM, stateTransition } from "../theme/to
 export interface TopBarProps {
   store: AppStore;
   layout: () => EffectiveLayout;
+  /** 静态标识当前顶栏是否位于设置页路由内，避免转场拖动期间状态闪烁。 */
+  inSettings?: boolean;
 }
 
 /**
@@ -30,7 +32,7 @@ export function TopBar(props: TopBarProps) {
   const effLayout = () => props.layout();
   const isDesktopLayout = () => effLayout() === "Desktop";
   const isMobileLayout = () => effLayout() === "Mobile";
-  const showSettings = () => props.store.ui.showAccountPanel();
+  const showSettings = () => Boolean(props.inSettings);
   const insets = () => surfaceSafeArea();
 
   const isMaximized = () => {
@@ -238,19 +240,21 @@ export function TopBar(props: TopBarProps) {
         ) : null}
 
         <View
-          accessible={isMobileLayout() && !props.store.ui.showAccountPanel() ? true : undefined}
+          accessible={isMobileLayout() && !showSettings() ? true : undefined}
           accessibilityLabel={
-            isMobileLayout() && !props.store.ui.showAccountPanel()
+            isMobileLayout() && !showSettings()
               ? props.store.session()?.username
                 ? `${props.store.session()!.username} · 设置`
                 : "登录/设置"
               : undefined
           }
-          onPress={() => props.store.ui.toggleAccountPanel()}
+          onPress={() =>
+            showSettings() ? props.store.ui.closeSettings() : props.store.ui.openSettings()
+          }
           hoverStyle={{ backgroundColor: p().surfaceHover, borderColor: p().primary }}
           activeStyle={{ scale: 0.95, opacity: 0.82 }}
           style={
-            isMobileLayout() && !props.store.ui.showAccountPanel()
+            isMobileLayout() && !showSettings()
               ? {
                 width: 32,
                 height: 32,
@@ -269,18 +273,16 @@ export function TopBar(props: TopBarProps) {
                 paddingHorizontal: metrics().acctBtnPx,
                 paddingVertical: metrics().acctBtnPy,
                 borderRadius: RADIUS_DEFAULT,
-                backgroundColor: props.store.ui.showAccountPanel()
-                  ? p().surfaceSelected
-                  : p().surfaceCard,
+                backgroundColor: showSettings() ? p().surfaceSelected : p().surfaceCard,
                 borderWidth: 1,
-                borderColor: props.store.ui.showAccountPanel() ? p().primary : p().outlineBright,
+                borderColor: showSettings() ? p().primary : p().outlineBright,
                 ...stateTransition(140),
               }
           }
         >
           <VectorIcon
             name={() =>
-              props.store.ui.showAccountPanel()
+              showSettings()
                 ? "ArrowBack"
                 : isMobileLayout() && props.store.session()?.username
                   ? "CheckCircle"
@@ -288,22 +290,22 @@ export function TopBar(props: TopBarProps) {
             }
             size={15}
             color={() =>
-              props.store.ui.showAccountPanel()
+              showSettings()
                 ? p().primary
                 : isMobileLayout() && props.store.session()?.username
                   ? p().primary
                   : p().onSurface
             }
           />
-          {!isMobileLayout() || props.store.ui.showAccountPanel() ? (
+          {!isMobileLayout() || showSettings() ? (
             <Text
               style={{
                 fontSize: metrics().acctBtnTextSize,
                 fontWeight: "600",
-                color: props.store.ui.showAccountPanel() ? p().primary : p().onSurface,
+                color: showSettings() ? p().primary : p().onSurface,
               }}
             >
-              {props.store.ui.showAccountPanel()
+              {showSettings()
                 ? "返回播放器"
                 : props.store.session()?.username
                   ? `${props.store.session()!.username} · 设置`

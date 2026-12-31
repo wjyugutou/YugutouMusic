@@ -1,23 +1,20 @@
 import {
   cleanup,
+  computed,
+  effect,
   mount,
   platform,
   setColorScheme,
   setTheme,
   Storage,
-  View,
   windowSize,
 } from "nsh";
+import { NavStack } from "nsh/base";
 import { Window, type WindowRef } from "nsh/desktop";
 import { BackHandler } from "nsh/mobile";
 import { NativeRuntime } from "yugutou-music-native";
-import { CarLayout } from "./ui/car/carLayout";
-import { AccountPanel } from "./ui/components/account";
-import { TopBar } from "./ui/components/topBar";
-import { DesktopLayout } from "./ui/desktop/desktopLayout";
+import { renderRoutePage } from "./ui/routes";
 import { handleWindowClosePress, setupDesktopTray } from "./ui/desktop/tray";
-import { MobileLayout } from "./ui/mobile/mobileLayout";
-import { MobileSettingsPanel } from "./ui/mobile/mobileSettings";
 import { AppStore } from "./ui/store";
 import { parsePersistedConfigJson, STORAGE_KEY } from "./ui/store/config";
 import {
@@ -30,7 +27,6 @@ import {
 import {
   buildNshTheme,
   DEFAULT_THEME_MODE,
-  palette,
   themeModeToColorScheme,
 } from "./ui/theme/tokens";
 
@@ -59,57 +55,48 @@ function AppRoot() {
   const teardownTray = setupDesktopTray(store, mainWindowRef);
   cleanup(() => teardownTray());
 
-  // 根级 Android 返回键处理，确保 MobileLayout 卸载时仍可关闭 AccountPanel。
-  if (!platform.desktop) {
+  const effectiveLayout = computed<EffectiveLayout>(() => {
+    const sz = windowSize();
+    return resolveLayoutMode(store.layoutMode(), sz.width, sz.height, platform.desktop);
+  });
+
+  // 仅在主页对应布局存在页内局部态（车机大字歌词 / 移动端搜索栏）时按需挂载 BackHandler，
+  // 其余场景完全交由原生 Sheet 与 NavStack 接管，保留 Android 14+ 预测性返回手势。
+  effect(() => {
+    if (platform.desktop) return;
+    if (store.ui.currentRoute() !== "home") return;
+
+    const layout = effectiveLayout();
+    const needsBack =
+      (layout === "Mobile" && store.ui.showMobileSearch()) ||
+      (layout === "Car" && store.ui.showDrivingLyrics());
+    if (!needsBack) return;
+
     try {
       const offBack = BackHandler.on("press", () => {
-        if (store.ui.showAccountPanel()) {
-          store.ui.closeAccountPanel();
+        if (store.ui.currentRoute() !== "home") return false;
+        const currentLayout = effectiveLayout();
+        if (currentLayout === "Mobile" && store.ui.showMobileSearch()) {
+          store.ui.closeMobileSearch();
           return true;
         }
-        if (store.ui.showMobileSheet()) {
-          store.ui.closeMobileSheet();
-          return true;
-        }
-        if (store.ui.showMobileFolderDrawer()) {
-          store.ui.closeMobileFolderDrawer();
-          return true;
-        }
-        if (store.ui.showDrivingLyrics()) {
+        if (currentLayout === "Car" && store.ui.showDrivingLyrics()) {
           store.ui.closeDrivingLyrics();
           return true;
         }
         return false;
       });
-      cleanup(() => offBack());
+      return () => offBack();
     } catch {
       // 在不支持 BackHandler 的平台上忽略。
+      return undefined;
     }
-  }
-
-  const effectiveLayout = (): EffectiveLayout => {
-    const sz = windowSize();
-    return resolveLayoutMode(store.layoutMode(), sz.width, sz.height, platform.desktop);
-  };
-
-  const isMobileSettings = () =>
-    store.ui.showAccountPanel() && effectiveLayout() === "Mobile";
+  });
 
   return (
-    <View style={{ flex: 1, backgroundColor: palette().surface }}>
-      {isMobileSettings() ? null : <TopBar store={store} layout={effectiveLayout} />}
-      {isMobileSettings() ? (
-        <MobileSettingsPanel store={store} layout={effectiveLayout} />
-      ) : store.ui.showAccountPanel() ? (
-        <AccountPanel store={store} layout={effectiveLayout} />
-      ) : effectiveLayout() === "Car" ? (
-        <CarLayout store={store} />
-      ) : effectiveLayout() === "Mobile" ? (
-        <MobileLayout store={store} />
-      ) : (
-        <DesktopLayout store={store} />
-      )}
-    </View>
+    <NavStack state={store.ui.nav} testID="app-nav-stack" style={{ flex: 1 }}>
+      {(route) => renderRoutePage(route, { store, layout: effectiveLayout })}
+    </NavStack>
   );
 }
 

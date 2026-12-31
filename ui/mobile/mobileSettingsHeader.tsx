@@ -50,7 +50,7 @@ export function MobileSettingsHeader(props: MobileSettingsHeaderProps) {
           size="sm"
           variant="secondary"
           accessibilityLabel="返回播放器"
-          onPress={() => props.store.ui.closeAccountPanel()}
+          onPress={() => props.store.ui.closeSettings()}
         />
         <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
           <Text

@@ -1,5 +1,7 @@
 import { signal, type Signal } from "nsh";
+import { createNavStack, type NavStackState } from "nsh/base";
 
+export type AppRoute = "home" | "settings";
 export type MobileTab = "Favorites" | "Tracks" | "NowPlaying" | "Account";
 
 export function mobileTabLabel(tab: MobileTab): string {
@@ -15,10 +17,10 @@ export function mobileTabLabel(tab: MobileTab): string {
   }
 }
 
-/** 纯视图层瞬态 UI signals（抽屉/弹窗/标签显隐与输入草稿）。 */
+/** 纯视图层瞬态 UI signals（路由栈、抽屉/弹窗/标签显隐与输入草稿）。 */
 export class UiState {
+  readonly nav: NavStackState<AppRoute> = createNavStack<AppRoute>(["home"]);
   readonly mobileTab: Signal<MobileTab> = signal<MobileTab>("Favorites");
-  readonly showAccountPanel: Signal<boolean> = signal(false);
   readonly showLyricsDrawer: Signal<boolean> = signal(true);
   readonly showDrivingLyrics: Signal<boolean> = signal(false);
   readonly showMobileSheet: Signal<boolean> = signal(false);
@@ -29,12 +31,21 @@ export class UiState {
   readonly folderInput: Signal<string> = signal("");
   readonly searchQuery: Signal<string> = signal("");
 
-  toggleAccountPanel(): void {
-    this.showAccountPanel.update((v) => !v);
+  currentRoute(): AppRoute {
+    const routes = this.nav.routes();
+    return routes[routes.length - 1] ?? "home";
   }
 
-  closeAccountPanel(): void {
-    this.showAccountPanel.set(false);
+  openSettings(): void {
+    if (this.currentRoute() !== "settings") {
+      this.nav.push("settings");
+    }
+  }
+
+  closeSettings(): void {
+    if (this.currentRoute() === "settings") {
+      this.nav.pop();
+    }
   }
 
   toggleLyricsDrawer(): void {
