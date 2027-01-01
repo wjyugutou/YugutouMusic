@@ -1,12 +1,15 @@
 import type { TrackDto } from "yugutou-music-native";
 import type { PlayMode } from "./config";
+import {
+  buildShuffleOrder,
+  randomIntInclusive,
+  remapHistoryIndices,
+  remapShuffleState,
+  resolveTrackMatchIndex,
+} from "./queueHelpers";
 
 /** 供 `prev()` 回溯保留的历史播放索引上限。 */
 export const MAX_HISTORY_LEN = 200;
-
-function randomIntInclusive(maxInclusive: number): number {
-  return Math.floor(Math.random() * (maxInclusive + 1));
-}
 
 /**
  * 跨平台播放队列，支持 Sequential、LoopAll、LoopOne 及带有限历史回溯的
@@ -17,6 +20,7 @@ function randomIntInclusive(maxInclusive: number): number {
 export class PlayQueue {
   private trackList: TrackDto[] = [];
   private curIndex: number | null = null;
+  private detachedNextIndex: number | null = null;
   private playMode: PlayMode;
   private history: number[] = [];
   private shuffleOrder: number[] = [];
@@ -55,7 +59,10 @@ export class PlayQueue {
       (prevMode !== "Shuffle" || this.shuffleOrder.length !== this.trackList.length) &&
       this.trackList.length > 0
     ) {
-      this.rebuildShuffleOrder(null, true);
+      this.rebuildShuffleOrder(null, this.curIndex !== null);
+      if (this.curIndex === null) {
+        this.shufflePos = -1;
+      }
     }
   }
 
@@ -76,6 +83,7 @@ export class PlayQueue {
 
   replaceTracks(tracks: TrackDto[], selectId: string | null = null): void {
     this.history = [];
+    this.detachedNextIndex = null;
     let matchedIdx: number | null = null;
     if (selectId !== null) {
       const found = tracks.findIndex((t) => t.id === selectId);
@@ -86,6 +94,81 @@ export class PlayQueue {
     this.curIndex = matchedIdx ?? (tracks.length > 0 ? 0 : null);
     this.trackList = [...tracks];
     if (this.playMode === "Shuffle" && this.trackList.length > 0) {
+      this.rebuildShuffleOrder(null, true);
+    } else {
+      this.shuffleOrder = [];
+      this.shufflePos = 0;
+    }
+  }
+
+  /**
+   * 用刷新后的最新歌单同步当前播放队列（新增入列、取消收藏移出）：
+   * - 若当前播放曲目仍存在，则保留其游标、历史记录与洗牌袋已播/未播边界；
+   * - 若当前播放曲目已从歌单移除，则仅移除队列条目（不打断当前播放），
+   *   并将下一次切歌锚定到原位置的下一首（顺序模式末尾则自然结束）。
+   */
+  syncTracks(newTracks: TrackDto[], currentTrackId: string | null): void {
+    const oldTracks = this.trackList;
+    const oldCurIndex = this.curIndex;
+    const oldShufflePos = this.shufflePos;
+
+    const deduped: TrackDto[] = [];
+    const idToNewIdx = new Map<string, number>();
+    for (const track of newTracks) {
+      if (!idToNewIdx.has(track.id)) {
+        idToNewIdx.set(track.id, deduped.length);
+        deduped.push(track);
+      }
+    }
+
+    this.trackList = deduped;
+    if (deduped.length === 0) {
+      this.curIndex = null;
+      this.detachedNextIndex = null;
+      this.history = [];
+      this.shuffleOrder = [];
+      this.shufflePos = 0;
+      return;
+    }
+
+    const oldToNew: (number | null)[] = oldTracks.map((t) => idToNewIdx.get(t.id) ?? null);
+    const targetId =
+      currentTrackId ?? (oldCurIndex !== null ? oldTracks[oldCurIndex]?.id ?? null : null);
+    const matchedIdx =
+      targetId !== null ? resolveTrackMatchIndex(idToNewIdx, targetId) : null;
+
+    if (matchedIdx !== null) {
+      this.curIndex = matchedIdx;
+      this.detachedNextIndex = null;
+      this.remapHistory(oldToNew);
+      this.remapShuffle(oldToNew, oldShufflePos, matchedIdx);
+      return;
+    }
+
+    if (targetId !== null) {
+      let nextIdx = deduped.length;
+      if (oldCurIndex !== null) {
+        for (let i = oldCurIndex + 1; i < oldToNew.length; i++) {
+          const mapped = oldToNew[i];
+          if (mapped !== null && mapped !== undefined) {
+            nextIdx = mapped;
+            break;
+          }
+        }
+      } else {
+        nextIdx = Math.min(this.detachedNextIndex ?? 0, deduped.length);
+      }
+      this.curIndex = null;
+      this.detachedNextIndex = nextIdx;
+      this.remapHistory(oldToNew);
+      this.remapShuffle(oldToNew, oldShufflePos, null);
+      return;
+    }
+
+    this.curIndex = 0;
+    this.detachedNextIndex = null;
+    this.history = [];
+    if (this.playMode === "Shuffle") {
       this.rebuildShuffleOrder(null, true);
     } else {
       this.shuffleOrder = [];
@@ -178,55 +261,10 @@ export class PlayQueue {
     const mappedCur =
       this.curIndex !== null && this.curIndex < oldToNew.length ? oldToNew[this.curIndex] : null;
     this.curIndex = mappedCur ?? (this.trackList.length > 0 ? 0 : null);
+    this.detachedNextIndex = null;
 
-    const remappedHistory: number[] = [];
-    for (const oldIdx of this.history) {
-      const mapped = oldIdx < oldToNew.length ? oldToNew[oldIdx] : null;
-      if (mapped !== null && remappedHistory[remappedHistory.length - 1] !== mapped) {
-        remappedHistory.push(mapped);
-      }
-    }
-    this.history = remappedHistory;
-
-    if (this.playMode === "Shuffle" && this.trackList.length > 0) {
-      if (this.shuffleOrder.length === 0) {
-        this.rebuildShuffleOrder(null, true);
-      } else {
-        const seen = new Set<number>();
-        const newOrder: number[] = [];
-        for (const oldIdx of this.shuffleOrder) {
-          const mapped = oldIdx < oldToNew.length ? oldToNew[oldIdx] : null;
-          if (mapped !== null && !seen.has(mapped)) {
-            seen.add(mapped);
-            newOrder.push(mapped);
-          }
-        }
-
-        const curPos =
-          this.curIndex !== null ? Math.max(0, newOrder.indexOf(this.curIndex)) : 0;
-
-        for (let idx = 0; idx < this.trackList.length; idx++) {
-          if (!seen.has(idx)) {
-            seen.add(idx);
-            const insertMin = Math.min(curPos + 1, newOrder.length);
-            const span = newOrder.length - insertMin;
-            const insertPos = insertMin + randomIntInclusive(span);
-            newOrder.splice(insertPos, 0, idx);
-          }
-        }
-
-        if (newOrder.length === this.trackList.length) {
-          this.shuffleOrder = newOrder;
-          const nextPos = this.curIndex !== null ? this.shuffleOrder.indexOf(this.curIndex) : 0;
-          this.shufflePos = nextPos >= 0 ? nextPos : 0;
-        } else {
-          this.rebuildShuffleOrder(null, true);
-        }
-      }
-    } else {
-      this.shuffleOrder = [];
-      this.shufflePos = 0;
-    }
+    this.remapHistory(oldToNew);
+    this.remapShuffle(oldToNew, this.shufflePos, this.curIndex);
   }
 
   selectIndex(index: number): TrackDto | null {
@@ -237,6 +275,7 @@ export class PlayQueue {
       this.pushHistory(this.curIndex);
     }
     this.curIndex = index;
+    this.detachedNextIndex = null;
     if (this.playMode === "Shuffle") {
       this.syncShufflePos(index);
     }
@@ -260,42 +299,56 @@ export class PlayQueue {
     if (len === 0) {
       return null;
     }
-    const cur = this.curIndex ?? 0;
-    if (autoAdvance && this.playMode === "LoopOne") {
+    const prevCur = this.curIndex;
+    const detached = prevCur === null ? this.detachedNextIndex : null;
+    const cur = prevCur ?? 0;
+    if (autoAdvance && this.playMode === "LoopOne" && detached === null) {
       this.curIndex = cur;
       return this.trackList[cur] ?? null;
     }
 
     let nextIdx: number;
     if (this.playMode === "Sequential") {
-      if (cur + 1 < len) {
+      if (detached !== null) {
+        if (detached < len) {
+          nextIdx = detached;
+        } else {
+          return null;
+        }
+      } else if (cur + 1 < len) {
         nextIdx = cur + 1;
       } else {
         return null;
       }
     } else if (this.playMode === "LoopAll" || this.playMode === "LoopOne") {
-      nextIdx = (cur + 1) % len;
+      nextIdx = detached !== null ? (detached < len ? detached : 0) : (cur + 1) % len;
     } else {
       // 随机播放（Shuffle）
       if (len === 1) {
         nextIdx = 0;
       } else {
         if (this.shuffleOrder.length !== len) {
-          this.rebuildShuffleOrder(null, true);
+          this.rebuildShuffleOrder(null, prevCur !== null);
+          if (prevCur === null) {
+            this.shufflePos = -1;
+          }
         }
         if (this.shufflePos + 1 < this.shuffleOrder.length) {
           this.shufflePos += 1;
           nextIdx = this.shuffleOrder[this.shufflePos]!;
         } else {
-          this.rebuildShuffleOrder(cur, false);
+          this.rebuildShuffleOrder(prevCur, false);
           this.shufflePos = 0;
           nextIdx = this.shuffleOrder[0]!;
         }
       }
     }
 
-    this.pushHistory(cur);
+    if (prevCur !== null) {
+      this.pushHistory(prevCur);
+    }
     this.curIndex = nextIdx;
+    this.detachedNextIndex = null;
     return this.trackList[nextIdx] ?? null;
   }
 
@@ -309,6 +362,7 @@ export class PlayQueue {
       const last = this.history.pop()!;
       if (last >= 0 && last < len) {
         this.curIndex = last;
+        this.detachedNextIndex = null;
         if (this.playMode === "Shuffle") {
           this.syncShufflePos(last);
         }
@@ -317,15 +371,23 @@ export class PlayQueue {
     }
 
     if (this.playMode === "Shuffle" && this.shuffleOrder.length === len) {
-      this.shufflePos = this.shufflePos === 0 ? len - 1 : this.shufflePos - 1;
+      this.shufflePos = this.shufflePos <= 0 ? len - 1 : this.shufflePos - 1;
       const prevIdx = this.shuffleOrder[this.shufflePos]!;
       this.curIndex = prevIdx;
+      this.detachedNextIndex = null;
       return this.trackList[prevIdx] ?? null;
     }
 
-    const cur = this.curIndex ?? 0;
-    const prevIdx = cur === 0 ? len - 1 : cur - 1;
+    let prevIdx: number;
+    if (this.curIndex === null && this.detachedNextIndex !== null) {
+      prevIdx =
+        this.detachedNextIndex > 0 ? Math.min(this.detachedNextIndex - 1, len - 1) : len - 1;
+    } else {
+      const cur = this.curIndex ?? 0;
+      prevIdx = cur === 0 ? len - 1 : cur - 1;
+    }
     this.curIndex = prevIdx;
+    this.detachedNextIndex = null;
     return this.trackList[prevIdx] ?? null;
   }
 
@@ -363,6 +425,31 @@ export class PlayQueue {
     return this.history.length;
   }
 
+  private remapHistory(oldToNew: (number | null)[]): void {
+    this.history = remapHistoryIndices(this.history, oldToNew);
+  }
+
+  private remapShuffle(
+    oldToNew: (number | null)[],
+    oldShufflePos: number,
+    anchorCurIndex: number | null,
+  ): void {
+    if (this.playMode !== "Shuffle" || this.trackList.length === 0) {
+      this.shuffleOrder = [];
+      this.shufflePos = 0;
+      return;
+    }
+    const next = remapShuffleState(
+      this.shuffleOrder,
+      oldShufflePos,
+      oldToNew,
+      this.trackList.length,
+      anchorCurIndex,
+    );
+    this.shuffleOrder = next.order;
+    this.shufflePos = next.pos;
+  }
+
   private pushHistory(idx: number): void {
     this.history.push(idx);
     while (this.history.length > MAX_HISTORY_LEN) {
@@ -382,39 +469,12 @@ export class PlayQueue {
   }
 
   private rebuildShuffleOrder(avoidFirst: number | null, pinCurrentAtStart: boolean): void {
-    const len = this.trackList.length;
-    if (len === 0) {
-      this.shuffleOrder = [];
-      this.shufflePos = 0;
-      return;
-    }
-
-    const order: number[] = [];
-    for (let i = 0; i < len; i++) {
-      order.push(i);
-    }
-    for (let i = len - 1; i >= 1; i--) {
-      const j = randomIntInclusive(i);
-      const tmp = order[i]!;
-      order[i] = order[j]!;
-      order[j] = tmp;
-    }
-
-    if (pinCurrentAtStart && this.curIndex !== null) {
-      const pos = order.indexOf(this.curIndex);
-      if (pos >= 0) {
-        const tmp = order[0]!;
-        order[0] = order[pos]!;
-        order[pos] = tmp;
-      }
-    } else if (!pinCurrentAtStart && len > 1 && avoidFirst !== null && order[0] === avoidFirst) {
-      const swapIdx = 1 + randomIntInclusive(len - 2);
-      const tmp = order[0]!;
-      order[0] = order[swapIdx]!;
-      order[swapIdx] = tmp;
-    }
-
-    this.shuffleOrder = order;
+    this.shuffleOrder = buildShuffleOrder(
+      this.trackList.length,
+      this.curIndex,
+      avoidFirst,
+      pinCurrentAtStart,
+    );
     this.shufflePos = 0;
   }
 }

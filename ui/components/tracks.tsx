@@ -91,15 +91,28 @@ export function TracksPanel(props: TracksPanelProps) {
             </Text>
           </View>
 
-          <ChamferButton
-            label="全部播放"
-            icon="PlayArrow"
-            iconSize={15}
-            variant="primary"
-            size="sm"
-            disabled={tracks().length === 0}
-            onPress={() => props.store.playback.playAllFromStart()}
-          />
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 0 }}>
+            {folder() ? (
+              <ChamferButton
+                icon="Refresh"
+                iconSize={16}
+                size="sm"
+                variant="secondary"
+                disabled={props.store.loadingFolder()}
+                accessibilityLabel="刷新当前收藏夹"
+                onPress={() => props.store.library.refreshSelectedFolder()}
+              />
+            ) : null}
+            <ChamferButton
+              label="全部播放"
+              icon="PlayArrow"
+              iconSize={15}
+              variant="primary"
+              size="sm"
+              disabled={tracks().length === 0}
+              onPress={() => props.store.playback.playAllFromStart()}
+            />
+          </View>
         </View>
       ) : !props.hideToolbar && isMobile() ? (
         <View
@@ -124,27 +137,61 @@ export function TracksPanel(props: TracksPanelProps) {
             </Text>
           </View>
 
-          <View
-            accessible
-            accessibilityLabel="全部播放"
-            onPress={tracks().length === 0 ? undefined : () => props.store.playback.playAllFromStart()}
-            hoverStyle={tracks().length === 0 ? undefined : { scale: 1.04, opacity: 0.9 }}
-            activeStyle={tracks().length === 0 ? undefined : { scale: 0.94, opacity: 0.78 }}
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 4,
-              paddingHorizontal: 6,
-              paddingVertical: 3,
-              opacity: tracks().length === 0 ? 0.45 : 1,
-              flexShrink: 0,
-              ...stateTransition(140),
-            }}
-          >
-            <VectorIcon name="PlayArrow" size={15} color={() => p().primary} />
-            <Text style={{ fontSize: 12, fontWeight: "600", color: p().primary }}>
-              全部播放
-            </Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 0 }}>
+            {folder() ? (
+              <View
+                accessible
+                accessibilityLabel="刷新当前收藏夹"
+                onPress={
+                  props.store.loadingFolder()
+                    ? undefined
+                    : () => props.store.library.refreshSelectedFolder()
+                }
+                hoverStyle={
+                  props.store.loadingFolder() ? undefined : { scale: 1.08, opacity: 0.9 }
+                }
+                activeStyle={
+                  props.store.loadingFolder() ? undefined : { scale: 0.92, opacity: 0.78 }
+                }
+                style={{
+                  paddingHorizontal: 6,
+                  paddingVertical: 4,
+                  borderRadius: RADIUS_DEFAULT,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  opacity: props.store.loadingFolder() ? 0.45 : 1,
+                  flexShrink: 0,
+                  ...stateTransition(140),
+                }}
+              >
+                <VectorIcon name="Refresh" size={16} color={() => p().onSurfaceVariant} />
+              </View>
+            ) : null}
+
+            <View
+              accessible
+              accessibilityLabel="全部播放"
+              onPress={
+                tracks().length === 0 ? undefined : () => props.store.playback.playAllFromStart()
+              }
+              hoverStyle={tracks().length === 0 ? undefined : { scale: 1.04, opacity: 0.9 }}
+              activeStyle={tracks().length === 0 ? undefined : { scale: 0.94, opacity: 0.78 }}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 4,
+                paddingHorizontal: 6,
+                paddingVertical: 3,
+                opacity: tracks().length === 0 ? 0.45 : 1,
+                flexShrink: 0,
+                ...stateTransition(140),
+              }}
+            >
+              <VectorIcon name="PlayArrow" size={15} color={() => p().primary} />
+              <Text style={{ fontSize: 12, fontWeight: "600", color: p().primary }}>
+                全部播放
+              </Text>
+            </View>
           </View>
         </View>
       ) : null}

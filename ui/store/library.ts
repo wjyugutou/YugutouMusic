@@ -125,17 +125,35 @@ export class LibraryController {
     this.loadFolderTracks(mediaId, false);
   }
 
+  /** 重新拉取当前正在查看（选中）的收藏夹曲目列表。 */
+  refreshSelectedFolder(): void {
+    const mediaId = untracked(() => this.store.selectedFolderId());
+    if (mediaId === null || untracked(() => this.store.loadingFolder())) {
+      return;
+    }
+    this.loadFolderTracks(mediaId, false);
+  }
+
   loadFolderTracks(mediaId: number, markImported: boolean): void {
     const loadGen = ++this.folderLoadGeneration;
+    const existingTitle = untracked(
+      () => this.store.folders().find((f) => f.id === mediaId)?.title ?? null,
+    );
     this.store.loadingFolder.set(true);
-    this.store.statusMessage.set(`正在拉取收藏夹 ${mediaId} 的歌曲...`);
+    this.store.statusMessage.set(
+      existingTitle
+        ? `正在刷新「${existingTitle}」的歌曲...`
+        : `正在拉取收藏夹 ${mediaId} 的歌曲...`,
+    );
 
     void (async () => {
-      let folderTitle = `收藏夹 ${mediaId}`;
+      let folderTitle = existingTitle ?? `收藏夹 ${mediaId}`;
       let totalHint = 0;
       let loadedCount = 0;
       let skippedTotal = 0;
+      let streamIntoQueue = false;
       const seenIds = new Set<string>();
+      const collectedTracks: TrackDto[] = [];
 
       for (let pn = 1; pn <= MAX_FOLDER_PAGES; pn++) {
         if (pn > 5) {
@@ -181,6 +199,7 @@ export class LibraryController {
           }
         }
         loadedCount += newTracks.length;
+        collectedTracks.push(...newTracks);
 
         if (pn === 1) {
           const existing = untracked(() =>
@@ -212,6 +231,7 @@ export class LibraryController {
             untracked(() => this.store.currentTrack() === null);
 
           if (shouldInitQueue && newTracks.length > 0) {
+            streamIntoQueue = true;
             const curId = untracked(() => this.store.currentTrackId());
             const matched = curId ? newTracks.find((t) => t.id === curId) ?? null : null;
             if (matched) {
@@ -226,7 +246,7 @@ export class LibraryController {
           this.store.persist();
         } else if (newTracks.length > 0) {
           this.store.tracks.update((list) => [...list, ...newTracks]);
-          if (this.store.queueFolderId === mediaId) {
+          if (streamIntoQueue && this.store.queueFolderId === mediaId) {
             if (untracked(() => this.store.currentTrack() === null)) {
               const curId = untracked(() => this.store.currentTrackId());
               const matched = curId ? newTracks.find((t) => t.id === curId) ?? null : null;
@@ -241,6 +261,13 @@ export class LibraryController {
 
         const hitCap = pn === MAX_FOLDER_PAGES && page.hasMore && !page.emptyRaw;
         if (!page.hasMore || page.emptyRaw || hitCap) {
+          if (!streamIntoQueue && this.store.queueFolderId === mediaId) {
+            this.store.queue.syncTracks(
+              collectedTracks,
+              untracked(() => this.store.currentTrackId()),
+            );
+            this.syncHasTracks();
+          }
           this.store.loadingFolder.set(false);
           let status = `已加载「${folderTitle}」· 共 ${loadedCount} 首`;
           if (skippedTotal > 0) {

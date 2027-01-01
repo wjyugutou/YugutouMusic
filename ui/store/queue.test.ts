@@ -145,3 +145,91 @@ test("replaceBvidTracks expands in place and preserves cursor and shuffle bag", 
   expect(q2.current()?.id).toBe("BV2:201");
   expect(q2.currentIndex()).toBe(1);
 });
+
+test("syncTracks reflects additions and removals while anchoring current track", () => {
+  const q = new PlayQueue(sampleTracks(), "LoopAll");
+  expect(q.next(true)?.id).toBe("BV2:2");
+
+  // 头部新增新收藏歌曲 BV0，同时取消收藏 BV3
+  q.syncTracks(
+    [
+      makeTrack("BV0", 10, "Song 0", "Artist 0"),
+      makeTrack("BV1", 1, "Song 1", "Artist 1"),
+      makeTrack("BV2", 2, "Song 2", "Artist 2"),
+    ],
+    "BV2:2",
+  );
+
+  expect(q.len()).toBe(3);
+  expect(q.current()?.id).toBe("BV2:2");
+  expect(q.currentIndex()).toBe(2);
+  // 历史记录仍应正确指向 Song 1（新下标 1）
+  expect(q.prev()?.id).toBe("BV1:1");
+  // 新增的 Song 0 也已进入队列
+  expect(q.tracks().some((t) => t.id === "BV0:10")).toBe(true);
+  expect(q.tracks().some((t) => t.id === "BV3:3")).toBe(false);
+});
+
+test("syncTracks detaches removed current track and advances smoothly in Sequential and LoopAll", () => {
+  const seq = new PlayQueue(sampleTracks(), "Sequential");
+  expect(seq.next(true)?.id).toBe("BV2:2");
+
+  // 当前播放的 BV2 被取消收藏，剩余 [BV1, BV3]
+  seq.syncTracks(
+    [makeTrack("BV1", 1, "Song 1", "Artist 1"), makeTrack("BV3", 3, "Song 3", "Artist 3")],
+    "BV2:2",
+  );
+  expect(seq.current()).toBe(null);
+  expect(seq.next(true)?.id).toBe("BV3:3");
+  expect(seq.next(true)).toBe(null);
+
+  // 末尾正在播放的 BV3 被取消收藏：顺序模式结束，列表循环回到首曲
+  const loop = new PlayQueue(sampleTracks(), "LoopAll");
+  loop.selectTrackId("BV3:3");
+  loop.syncTracks(
+    [makeTrack("BV1", 1, "Song 1", "Artist 1"), makeTrack("BV2", 2, "Song 2", "Artist 2")],
+    "BV3:3",
+  );
+  expect(loop.current()).toBe(null);
+  expect(loop.next(true)?.id).toBe("BV1:1");
+});
+
+test("syncTracks updates Shuffle bag when current track is removed and new tracks are added", () => {
+  const q = new PlayQueue(sampleTracks(), "Shuffle");
+  const firstId = q.current()!.id;
+  const secondId = q.next(true)!.id;
+
+  const remaining = q.tracks().filter((t) => t.id !== secondId);
+  const added = makeTrack("BV9", 9, "Song 9", "Artist 9");
+  q.syncTracks([added, ...remaining], secondId);
+
+  expect(q.current()).toBe(null);
+  expect(q.len()).toBe(3);
+  expect(q.getShuffleOrder().length).toBe(3);
+  expect(new Set(q.getShuffleOrder()).size).toBe(3);
+
+  // 剩下的两首未播曲目（含新增的 BV9）都应在本轮后续切歌中被播到，不重复已播的 firstId
+  const next1 = q.next(true)!.id;
+  const next2 = q.next(true)!.id;
+  expect(next1).not.toBe(secondId);
+  expect(next2).not.toBe(secondId);
+  expect(new Set([firstId, next1, next2]).size).toBe(3);
+});
+
+test("syncTracks handles empty refreshed list and matches multi-P track to base bvid", () => {
+  const q = new PlayQueue(
+    [makeTrack("BV1", 10, "Song 1", "A"), makeTrack("BV2", 201, "Part 1", "B")],
+    "LoopAll",
+  );
+  q.selectTrackId("BV2:201");
+  q.syncTracks(
+    [makeTrack("BV1", 0, "Song 1", "A"), makeTrack("BV2", 0, "MultiP", "B")],
+    "BV2:201",
+  );
+  expect(q.current()?.id).toBe("BV2");
+
+  q.syncTracks([], "BV2");
+  expect(q.isEmpty()).toBe(true);
+  expect(q.current()).toBe(null);
+  expect(q.next(true)).toBe(null);
+});

@@ -396,13 +396,16 @@ export function CarLayout(props: CarLayoutProps) {
             {props.store.folders().length > 0 ? (
               <View
                 style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 10,
                   paddingHorizontal: 14,
                   paddingTop: 14,
                   paddingBottom: 6,
                   backgroundColor: p().surface,
                 }}
               >
-                <Scroll horizontal contentStyle={{ gap: 8 }}>
+                <Scroll horizontal style={{ flex: 1 }} contentStyle={{ gap: 8 }}>
                   {props.store.folders().map((folder) => {
                     const active = () => props.store.selectedFolderId() === folder.id;
                     return (
@@ -438,6 +441,19 @@ export function CarLayout(props: CarLayoutProps) {
                     );
                   })}
                 </Scroll>
+                {props.store.selectedFolderId() !== null ? (
+                  <ChamferButton
+                    icon="Refresh"
+                    iconSize={20}
+                    width={44}
+                    height={40}
+                    size="md"
+                    variant="secondary"
+                    disabled={props.store.loadingFolder()}
+                    accessibilityLabel="刷新当前收藏夹"
+                    onPress={() => props.store.library.refreshSelectedFolder()}
+                  />
+                ) : null}
               </View>
             ) : null}
             <TracksPanel store={props.store} layout={() => "Car"} hideSearch hideToolbar />
