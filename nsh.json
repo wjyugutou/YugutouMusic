@@ -1,8 +1,8 @@
 {
   "name": "鱼骨头播放器",
   "id": "com.apm.music",
-  "version": "2.3.0",
-  "build": 11,
+  "version": "2.4.0",
+  "build": 12,
   "icon": "assets/icon.png",
   "appearance": "dark",
   "statusBar": {
